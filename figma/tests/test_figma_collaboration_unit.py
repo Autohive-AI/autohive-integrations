@@ -44,17 +44,18 @@ async def test_delete_empty_body_and_escaped_id(mock_context):
     assert mock_context.fetch.call_args.kwargs["method"] == "DELETE"
 
 
-async def test_versions_return_links_without_following_them(mock_context):
+@pytest.mark.parametrize("cursor", [1234, "2026-11-29 21:38:14 UTC"])
+async def test_versions_return_links_without_following_them(mock_context, cursor):
     pagination = {"next_page": "https://api.figma.com/v1/files/AbC123/versions?before=987"}
     mock_context.fetch.return_value = FetchResponse(
         status=200, headers={}, data={"versions": [], "pagination": pagination}
     )
     result = await figma.execute_action(
-        "list_file_versions", {"file_key": "AbC123", "page_size": 50, "before": 1234}, mock_context
+        "list_file_versions", {"file_key": "AbC123", "page_size": 50, "before": cursor}, mock_context
     )
     assert result.result.data["pagination"] == pagination
     mock_context.fetch.assert_awaited_once()
-    assert mock_context.fetch.call_args.kwargs["params"] == {"page_size": 50, "before": 1234}
+    assert mock_context.fetch.call_args.kwargs["params"] == {"page_size": 50, "before": cursor}
 
 
 @pytest.mark.parametrize(
@@ -70,3 +71,16 @@ async def test_invalid_collaboration_inputs(mock_context, action, inputs):
     result = await figma.execute_action(action, inputs, mock_context)
     assert result.type == ResultType.VALIDATION_ERROR
     mock_context.fetch.assert_not_awaited()
+
+
+async def test_versions_forwards_compound_pagination_cursor(mock_context):
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={"versions": []})
+    cursor = {
+        "after": "2026-11-29 21:38:14 UTC",
+        "column": "date",
+        "secondary_column": "default",
+        "secondary_after": "2427369521245022506",
+    }
+    result = await figma.execute_action("list_file_versions", {"file_key": "AbC123", **cursor}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.call_args.kwargs["params"] == cursor

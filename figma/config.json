@@ -1,6 +1,6 @@
 {
     "name": "figma",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "display_name": "Figma",
     "description": "Read Figma design files, export images, manage comments, and browse published libraries using public OAuth.",
     "entry_point": "figma.py",
@@ -571,14 +571,50 @@
                         "maximum": 50
                     },
                     "before": {
-                        "type": "integer",
-                        "description": "Cursor from the preceding response; use before or after.",
+                        "type": [
+                            "string",
+                            "integer"
+                        ],
+                        "description": "Opaque cursor value from a version pagination link, including timestamp strings. Pass unchanged; use before or after.",
+                        "minLength": 1,
                         "minimum": 0
                     },
                     "after": {
-                        "type": "integer",
-                        "description": "Cursor from the preceding response; use before or after.",
+                        "type": [
+                            "string",
+                            "integer"
+                        ],
+                        "description": "Opaque cursor value from a version pagination link, including timestamp strings. Pass unchanged; use before or after.",
+                        "minLength": 1,
                         "minimum": 0
+                    },
+                    "column": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Sort column supplied by the version pagination link. Preserve with its cursor values."
+                    },
+                    "secondary_column": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Sort column supplied by the version pagination link. Preserve with its cursor values."
+                    },
+                    "secondary_before": {
+                        "type": [
+                            "string",
+                            "integer"
+                        ],
+                        "minLength": 1,
+                        "minimum": 0,
+                        "description": "Secondary cursor supplied by the version pagination link. Preserve unchanged."
+                    },
+                    "secondary_after": {
+                        "type": [
+                            "string",
+                            "integer"
+                        ],
+                        "minLength": 1,
+                        "minimum": 0,
+                        "description": "Secondary cursor supplied by the version pagination link. Preserve unchanged."
                     }
                 },
                 "required": [

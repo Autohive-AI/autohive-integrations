@@ -31,7 +31,7 @@ Inputs marked required must be supplied. Other inputs are optional. Responses pr
 | `list_comments` | `file_key` (required), `as_md` | `comments` | `file_comments:read` |
 | `create_comment` | `file_key` (required), `message` (required), `comment_id`, `client_meta` | `id`, `message` | `file_comments:write` |
 | `delete_comment` | `file_key` (required), `comment_id` (required) | `deleted` | `file_comments:write` |
-| `list_file_versions` | `file_key` (required), `page_size`, `before`, `after` | `versions` | `file_versions:read` |
+| `list_file_versions` | `file_key` (required), `page_size`, `before`, `after`, `column`, `secondary_column`, `secondary_before`, `secondary_after` | `versions` | `file_versions:read` |
 | `list_file_components` | `file_key` (required) | `meta` | `library_content:read` |
 | `list_team_components` | `team_id` (required), `page_size`, `before`, `after` | `meta` | `team_library_content:read` |
 | `get_component` | `key` (required) | `meta` | `library_assets:read` |
@@ -62,7 +62,7 @@ Example inputs:
 
 `create_comment` supports unpinned comments, canvas points `{x, y}`, node-relative points `{node_id, node_offset: {x, y}}`, and replies using a root `comment_id`. Region comments are not exposed. Only comments authored by the token owner can be deleted.
 
-Team library and version actions return one page per call. Supply **either** `before` **or** `after`, using the numeric cursor from the previous response. Team library cursors are in `meta.cursor`. Version responses preserve `pagination`; extract the numeric before/after value from its links and pass it to the next call. The integration never fetches arbitrary pagination URLs. File versions allow `page_size` 1-50; team libraries allow 1-1000. Other list endpoints above are unpaginated.
+Team library and version actions return one page per call. Supply **either** `before` **or** `after`, using the cursor from the previous response. Team library cursors are in `meta.cursor`. Version responses preserve `pagination`; extract the opaque before/after value from its links (including timestamps) and pass it with any `column`, `secondary_column`, `secondary_before` and `secondary_after` values to the next call. The integration never fetches arbitrary pagination URLs. File versions allow `page_size` 1-50; team libraries allow 1-1000. Other list endpoints above are unpaginated.
 
 `export_images` returns an `images` map of node IDs to temporary URLs; null values mean that node could not be rendered. `get_image_fills` returns image reference URLs under `images`. Figma's endpoint reference and OpenAPI definition disagree about whether the provider wraps this map in `meta`; the action accepts both shapes, exposes a stable top-level `images` map, and retains provider metadata when present. The live image-fill test records the observed shape without printing URLs or credentials. Download exported files before their URLs expire; these actions return URLs rather than Autohive file objects.
 

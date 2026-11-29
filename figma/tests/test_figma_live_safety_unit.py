@@ -147,3 +147,13 @@ async def test_comment_lifecycle_deletes_only_its_own_records(monkeypatch):
         await generator.aclose()
     assert transport.deleted == ["2", "1"]
     assert set(transport.comments) == {"existing"}
+
+
+def test_version_pagination_preserves_timestamp_cursor():
+    link = "https://api.figma.com/v1/files/TestFile/versions?before=2026-11-29%2021%3A38%3A14%20UTC&page_size=1&column=date&secondary_column=default&secondary_after=123"
+    assert live_tests.version_cursor(link, "TestFile") == {
+        "before": "2026-11-29 21:38:14 UTC",
+        "column": "date",
+        "secondary_column": "default",
+        "secondary_after": "123",
+    }

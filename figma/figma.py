@@ -229,6 +229,14 @@ class ListFileVersionsAction(ActionHandler):
             params["before"] = inputs.get("before")
         if "after" in inputs:
             params["after"] = inputs.get("after")
+        if "column" in inputs:
+            params["column"] = inputs.get("column")
+        if "secondary_column" in inputs:
+            params["secondary_column"] = inputs.get("secondary_column")
+        if "secondary_before" in inputs:
+            params["secondary_before"] = inputs.get("secondary_before")
+        if "secondary_after" in inputs:
+            params["secondary_after"] = inputs.get("secondary_after")
         return await _request(context, f"/files/{file_key}/versions", params=params)
 
 

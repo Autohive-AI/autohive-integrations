@@ -164,7 +164,9 @@ def version_cursor(link, file_key):
     query = parse_qs(parsed.query)
     names = [name for name in ("before", "after") if name in query]
     assert len(names) == 1, "Expected exactly one version pagination cursor"
-    return {names[0]: int(query[names[0]][0])}
+    allowed = {"before", "after", "column", "secondary_column", "secondary_before", "secondary_after"}
+    assert all(len(values) == 1 for key, values in query.items() if key in allowed)
+    return {key: values[0] for key, values in query.items() if key in allowed}
 
 
 class TestAccount:
@@ -235,7 +237,9 @@ class TestFiles:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
             async with session.get(url) as response:
                 assert response.status == 200
-                assert media_type in response.headers.get("Content-Type", "")
+                content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
+                # Figma storage may use a generic MIME type; still verify file bytes below.
+                assert content_type in {media_type, "application/octet-stream"}
                 prefix = await response.content.read(4096)
                 assert prefix.startswith(signature) if format != "svg" else signature in prefix
 
