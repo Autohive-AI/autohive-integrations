@@ -100,7 +100,7 @@ connection does not establish the Excel connection's permissions.
 ## Usage Examples
 
 ### List Workbooks
-```python
+```json
 {
     "name_contains": "Sales Report",
     "page_size": 10
@@ -108,7 +108,7 @@ connection does not establish the Excel connection's permissions.
 ```
 
 ### Read Range
-```python
+```json
 {
     "workbook_id": "01ABC123...",
     "worksheet_name": "Sheet1",
@@ -117,7 +117,7 @@ connection does not establish the Excel connection's permissions.
 ```
 
 ### Write Range
-```python
+```json
 {
     "workbook_id": "01ABC123...",
     "worksheet_name": "Sheet1",
@@ -131,7 +131,7 @@ connection does not establish the Excel connection's permissions.
 ```
 
 ### Add Table Rows
-```python
+```json
 {
     "workbook_id": "01ABC123...",
     "table_name": "SalesData",
@@ -143,7 +143,7 @@ connection does not establish the Excel connection's permissions.
 ```
 
 ### Format Range
-```python
+```json
 {
     "workbook_id": "01ABC123...",
     "worksheet_name": "Sheet1",
