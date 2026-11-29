@@ -26,6 +26,54 @@ Required scopes:
 - `Files.ReadWrite` - Read and write access to workbooks
 - `offline_access` - Refresh token support
 
+## SharePoint workbooks
+
+Every action accepts an optional `drive_id`, the Microsoft Graph drive ID of the
+SharePoint document library containing the workbook. Omit it to use the connected
+user's OneDrive, as before. A `site_id` is not needed when `drive_id` is known.
+
+Use the file's Graph **driveItem ID** as `workbook_id`, not its SharePoint list item
+ID or browser URL. You can obtain the library's drive ID from the file's
+`parentReference.driveId`, or list the site's libraries with
+`GET /sites/{site-id}/drives` using a connection permitted to discover sites.
+
+List workbooks in a SharePoint folder:
+
+```json
+{
+    "drive_id": "b!example-library-id",
+    "folder_path": "Registers/Chocolate Gifting",
+    "name_contains": "Register"
+}
+```
+
+`folder_path` is relative to that library's root; do not include the site URL or
+library name. Listing returns direct child `.xlsx` files, not a recursive search.
+Each returned workbook includes `id` and `drive_id`; pass both to later actions.
+For pagination, pass `next_page_token` as `page_token` and keep the same drive and
+folder inputs.
+
+Read a SharePoint workbook (use the same `drive_id` when writing or formatting):
+
+```json
+{
+    "drive_id": "b!example-library-id",
+    "workbook_id": "01EXAMPLEFILEID",
+    "worksheet_name": "Register",
+    "range": "A1:D10"
+}
+```
+
+Requests use `/drives/{drive_id}/items/{workbook_id}/workbook/...` when a drive is
+specified. The connected account must have access to the library and Edit access
+for writes. This change does not request broader OAuth scopes; Microsoft's Excel
+API documents delegated `Files.ReadWrite` for workbook read/write operations.
+
+If a workbook returns `404 itemNotFound`, verify that its `drive_id` and driveItem
+ID belong together. For access errors, check the Excel connection's consent and
+the connected user's library permissions separately; a working SharePoint
+connection does not establish the Excel connection's permissions.
+
 ## Actions
 
 | Action | Description |

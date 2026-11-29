@@ -4,10 +4,11 @@ from autohive_integrations_sdk import (
     ActionHandler,
     ActionResult,
 )
+from pathlib import Path
 from typing import Dict, Any
 from urllib.parse import quote
 
-microsoft_excel = Integration.load()
+microsoft_excel = Integration.load(Path(__file__).with_name("config.json"))
 
 GRAPH_BASE_URL = "https://graph.microsoft.com/v1.0"
 EXCEL_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -16,6 +17,13 @@ EXCEL_MIMETYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sh
 def encode_path_segment(segment: str) -> str:
     """URL-encode a path segment for use in Graph API URLs."""
     return quote(segment, safe="")
+
+
+def get_drive_url(drive_id: str | None) -> str:
+    """Select a document library or default to the connected user's OneDrive."""
+    if drive_id:
+        return f"{GRAPH_BASE_URL}/drives/{encode_path_segment(drive_id)}"
+    return f"{GRAPH_BASE_URL}/me/drive"
 
 
 def encode_folder_path(path: str) -> str:
@@ -32,6 +40,7 @@ def encode_range_address(address: str) -> str:
 class ListWorkbooks(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
+            drive_url = get_drive_url(inputs.get("drive_id"))
             name_contains = inputs.get("name_contains")
             folder_path = inputs.get("folder_path")
             page_size = inputs.get("page_size", 25)
@@ -39,13 +48,13 @@ class ListWorkbooks(ActionHandler):
 
             if folder_path:
                 encoded_path = encode_folder_path(folder_path)
-                url = f"{GRAPH_BASE_URL}/me/drive/root:/{encoded_path}:/children"
+                url = f"{drive_url}/root:/{encoded_path}:/children"
             else:
-                url = f"{GRAPH_BASE_URL}/me/drive/root/children"
+                url = f"{drive_url}/root/children"
 
             params = {
                 "$top": min(page_size, 100),
-                "$select": "id,name,webUrl,lastModifiedDateTime,file,size",
+                "$select": "id,name,webUrl,lastModifiedDateTime,file,size,parentReference",
                 "$orderby": "lastModifiedDateTime desc",
             }
 
@@ -65,6 +74,7 @@ class ListWorkbooks(ActionHandler):
                     workbooks.append(
                         {
                             "id": item.get("id"),
+                            "drive_id": item.get("parentReference", {}).get("driveId") or inputs.get("drive_id"),
                             "name": item.get("name"),
                             "webUrl": item.get("webUrl"),
                             "lastModifiedDateTime": item.get("lastModifiedDateTime"),
@@ -94,14 +104,15 @@ class ListWorkbooks(ActionHandler):
 class GetWorkbook(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
 
             # Get file info
-            file_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}"
+            file_url = f"{drive_url}/items/{workbook_id}"
             file_data = await context.fetch(file_url, method="GET")
 
             # Get worksheets (non-fatal: continue with empty list if API call fails)
-            worksheets_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets"
+            worksheets_url = f"{drive_url}/items/{workbook_id}/workbook/worksheets"
             worksheets = []
             try:
                 ws_data = await context.fetch(worksheets_url, method="GET")
@@ -119,7 +130,7 @@ class GetWorkbook(ActionHandler):
                 pass
 
             # Get tables (non-fatal: continue with empty list if API call fails)
-            tables_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables"
+            tables_url = f"{drive_url}/items/{workbook_id}/workbook/tables"
             tables = []
             try:
                 tables_data = await context.fetch(tables_url, method="GET")
@@ -138,7 +149,7 @@ class GetWorkbook(ActionHandler):
                 pass
 
             # Get named ranges (non-fatal: continue with empty list if API call fails)
-            names_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/names"
+            names_url = f"{drive_url}/items/{workbook_id}/workbook/names"
             named_ranges = []
             try:
                 names_data = await context.fetch(names_url, method="GET")
@@ -184,9 +195,10 @@ class GetWorkbook(ActionHandler):
 class ListWorksheets(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
 
-            url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets"
+            url = f"{drive_url}/items/{workbook_id}/workbook/worksheets"
             response = await context.fetch(url, method="GET")
 
             worksheets = []
@@ -217,17 +229,15 @@ class ListWorksheets(ActionHandler):
 class ReadRange(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
             range_address = inputs["range"]
             value_render_option = inputs.get("value_render_option", "FORMATTED_VALUE")
 
             encoded_ws = encode_path_segment(worksheet_name)
             encoded_range = encode_range_address(range_address)
-            url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                f"/worksheets/{encoded_ws}/range(address='{encoded_range}')"
-            )
+            url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/range(address='{encoded_range}')"
             response = await context.fetch(url, method="GET")
 
             values = response.get("values", [])
@@ -264,17 +274,15 @@ class ReadRange(ActionHandler):
 class WriteRange(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
             range_address = inputs["range"]
             values = inputs["values"]
 
             encoded_ws = encode_path_segment(worksheet_name)
             encoded_range = encode_range_address(range_address)
-            url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                f"/worksheets/{encoded_ws}/range(address='{encoded_range}')"
-            )
+            url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/range(address='{encoded_range}')"
 
             body = {"values": values}
             response = await context.fetch(url, method="PATCH", json=body)
@@ -307,14 +315,15 @@ class WriteRange(ActionHandler):
 class ListTables(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs.get("worksheet_name")
 
             if worksheet_name:
                 encoded_ws = encode_path_segment(worksheet_name)
-                url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets/{encoded_ws}/tables"
+                url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/tables"
             else:
-                url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables"
+                url = f"{drive_url}/items/{workbook_id}/workbook/tables"
 
             response = await context.fetch(url, method="GET")
 
@@ -347,7 +356,8 @@ class ListTables(ActionHandler):
 class GetTableData(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             table_name = inputs["table_name"]
             select_columns = inputs.get("select_columns")
             top = inputs.get("top")
@@ -357,7 +367,7 @@ class GetTableData(ActionHandler):
             encoded_table = encode_path_segment(table_name)
 
             # Get headers
-            header_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables/{encoded_table}/headerRowRange"
+            header_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/headerRowRange"
             header_data = await context.fetch(header_url, method="GET")
             all_headers = header_data.get("values", [[]])[0]
 
@@ -374,7 +384,7 @@ class GetTableData(ActionHandler):
                     )
 
             # Get rows
-            rows_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables/{encoded_table}/dataBodyRange"
+            rows_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/dataBodyRange"
             rows_data = await context.fetch(rows_url, method="GET")
             all_rows = rows_data.get("values", [])
 
@@ -438,13 +448,14 @@ class GetTableData(ActionHandler):
 class AddTableRow(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             table_name = inputs["table_name"]
             rows = inputs["rows"]
             index = inputs.get("index")
 
             encoded_table = encode_path_segment(table_name)
-            url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables/{encoded_table}/rows/add"
+            url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/rows/add"
 
             body: Dict[str, Any] = {"values": rows}
             if index is not None:
@@ -453,7 +464,7 @@ class AddTableRow(ActionHandler):
             await context.fetch(url, method="POST", json=body)
 
             # Get updated table range (non-fatal: return empty string if API call fails)
-            range_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables/{encoded_table}/range"
+            range_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/range"
             table_range = ""
             try:
                 range_data = await context.fetch(range_url, method="GET")
@@ -485,19 +496,17 @@ class AddTableRow(ActionHandler):
 class GetUsedRange(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
             values_only = inputs.get("values_only", False)
             max_cells = inputs.get("max_cells", 100000)
 
             encoded_ws = encode_path_segment(worksheet_name)
             if values_only:
-                url = (
-                    f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                    f"/worksheets/{encoded_ws}/usedRange(valuesOnly=true)"
-                )
+                url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/usedRange(valuesOnly=true)"
             else:
-                url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets/{encoded_ws}/usedRange"
+                url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/usedRange"
 
             response = await context.fetch(url, method="GET")
             values = response.get("values", [])
@@ -544,10 +553,11 @@ class GetUsedRange(ActionHandler):
 class CreateWorksheet(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             name = inputs["name"]
 
-            url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets/add"
+            url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/add"
 
             body = {"name": name}
             response = await context.fetch(url, method="POST", json=body)
@@ -579,11 +589,12 @@ class CreateWorksheet(ActionHandler):
 class DeleteWorksheet(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
 
             encoded_ws = encode_path_segment(worksheet_name)
-            url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets/{encoded_ws}"
+            url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}"
             await context.fetch(url, method="DELETE")
 
             return ActionResult(data={"deleted": True, "result": True}, cost_usd=0.0)
@@ -603,13 +614,14 @@ class DeleteWorksheet(ActionHandler):
 class CreateTable(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
             range_address = inputs["range"]
             has_headers = inputs.get("has_headers", True)
 
             encoded_ws = encode_path_segment(worksheet_name)
-            url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/worksheets/{encoded_ws}/tables/add"
+            url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/tables/add"
 
             body = {"address": range_address, "hasHeaders": has_headers}
             response = await context.fetch(url, method="POST", json=body)
@@ -640,16 +652,14 @@ class CreateTable(ActionHandler):
 class UpdateTableRow(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             table_name = inputs["table_name"]
             row_index = inputs["row_index"]
             values = inputs["values"]
 
             encoded_table = encode_path_segment(table_name)
-            url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                f"/tables/{encoded_table}/rows/itemAt(index={row_index})"
-            )
+            url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/rows/itemAt(index={row_index})"
 
             body = {"values": [values]}
             response = await context.fetch(url, method="PATCH", json=body)
@@ -670,15 +680,13 @@ class UpdateTableRow(ActionHandler):
 class DeleteTableRow(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             table_name = inputs["table_name"]
             row_index = inputs["row_index"]
 
             encoded_table = encode_path_segment(table_name)
-            url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                f"/tables/{encoded_table}/rows/itemAt(index={row_index})"
-            )
+            url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/rows/itemAt(index={row_index})"
             await context.fetch(url, method="DELETE")
 
             return ActionResult(data={"deleted": True, "result": True}, cost_usd=0.0)
@@ -698,7 +706,8 @@ class DeleteTableRow(ActionHandler):
 class SortRange(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
             range_address = inputs["range"]
             sort_fields = inputs["sort_fields"]
@@ -707,7 +716,7 @@ class SortRange(ActionHandler):
             encoded_ws = encode_path_segment(worksheet_name)
             encoded_range = encode_range_address(range_address)
             url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
+                f"{drive_url}/items/{workbook_id}/workbook"
                 f"/worksheets/{encoded_ws}/range(address='{encoded_range}')/sort/apply"
             )
 
@@ -740,7 +749,8 @@ class SortRange(ActionHandler):
 class ApplyFilter(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             table_name = inputs["table_name"]
             column_index = inputs["column_index"]
             filter_criteria = inputs["filter_criteria"]
@@ -748,7 +758,7 @@ class ApplyFilter(ActionHandler):
             encoded_table = encode_path_segment(table_name)
 
             # Get columns
-            columns_url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables/{encoded_table}/columns"
+            columns_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/columns"
             columns_data = await context.fetch(columns_url, method="GET")
 
             columns = columns_data.get("value", [])
@@ -773,10 +783,7 @@ class ApplyFilter(ActionHandler):
                     cost_usd=0.0,
                 )
 
-            url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                f"/tables/{encoded_table}/columns/{column_id}/filter/apply"
-            )
+            url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/columns/{column_id}/filter/apply"
 
             body = {"criteria": filter_criteria}
             await context.fetch(url, method="POST", json=body)
@@ -798,11 +805,12 @@ class ApplyFilter(ActionHandler):
 class ClearFilter(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             table_name = inputs["table_name"]
 
             encoded_table = encode_path_segment(table_name)
-            url = f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook/tables/{encoded_table}/clearFilters"
+            url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/clearFilters"
             await context.fetch(url, method="POST")
 
             return ActionResult(data={"cleared": True, "result": True}, cost_usd=0.0)
@@ -822,7 +830,8 @@ class ClearFilter(ActionHandler):
 class FormatRange(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
         try:
-            workbook_id = inputs["workbook_id"]
+            workbook_id = encode_path_segment(inputs["workbook_id"])
+            drive_url = get_drive_url(inputs.get("drive_id"))
             worksheet_name = inputs["worksheet_name"]
             range_address = inputs["range"]
             format_spec = inputs["format"]
@@ -830,7 +839,7 @@ class FormatRange(ActionHandler):
             encoded_ws = encode_path_segment(worksheet_name)
             encoded_range = encode_range_address(range_address)
             base_url = (
-                f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
+                f"{drive_url}/items/{workbook_id}/workbook"
                 f"/worksheets/{encoded_ws}/range(address='{encoded_range}')/format"
             )
 
@@ -868,8 +877,7 @@ class FormatRange(ActionHandler):
             # Apply number format
             if "numberFormat" in format_spec:
                 range_url = (
-                    f"{GRAPH_BASE_URL}/me/drive/items/{workbook_id}/workbook"
-                    f"/worksheets/{encoded_ws}/range(address='{encoded_range}')"
+                    f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/range(address='{encoded_range}')"
                 )
                 try:
                     await context.fetch(
