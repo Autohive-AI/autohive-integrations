@@ -472,19 +472,19 @@ Bill selection, draft creation, and duplicate prevention belong to the calling w
 To verify a dedicated Front test message has downloadable PDFs, set `FRONT_TEST_ATTACHMENT_MESSAGE_ID` and `FRONT_ACCESS_TOKEN`, then run:
 
 ```bash
-pytest front/tests/manual/test_front_integration.py -m integration -k message_pdf_attachments
+pytest front/tests/test_front_integration.py -m integration -k message_pdf_attachments
 ```
 
 Use a test message confirmed in Front to contain at least one PDF (and multiple PDFs to verify that case). A successful live run confirms retrieval and PDF bytes; validate attachment to the intended DRAFT bill and retry behavior in a Xero test organisation before enabling a scheduled workflow.
 
-Live action tests are intentionally local-only under `tests/manual/`, outside TeamCity's top-level `tests/test_*_integration.py` discovery. Mocked `test_*_unit.py` tests continue to run in CI. Set the fixture selectors in a gitignored local `.env`; no OAuth token is committed. The verified testing-account PDF message is `msg_33tafug8`.
+TeamCity discovers `tests/test_front_integration.py` and runs the non-destructive live tests, including PDF retrieval. `tests/teamcity.env` selects the verified testing-account PDF message `msg_33tafug8`; the CI account's Front OAuth connection must have access to that workspace/message. TeamCity supplies the token from that connection. Mocked `test_*_unit.py` tests also run in CI; no OAuth token is committed.
 
 To exercise every Front action locally, also set `FRONT_TEST_CHANNEL_ID` to a sending email channel and `FRONT_TEST_RECIPIENT_CHANNEL_ID` to a Front-hosted inbound channel (`@in.frontapp.com`), both owned by the testing account and run:
 
 ```bash
-pytest front/tests/manual/test_front_integration.py -m integration
+pytest front/tests/test_front_integration.py -m integration
 ```
 
-This includes a conversation status update using its existing status and two messages between the selected test-account channels (a new message with two PDFs and a reply with one PDF). Message creation polls Front's documented message UID alias until the message is available. These write tests remain opt-in and are excluded from CI with the rest of the local live suite.
+This includes a conversation status update using its existing status and two messages between the selected test-account channels (a new message with two PDFs and a reply with one PDF). Message creation polls Front's documented message UID alias until the message is available. These write tests remain opt-in and are excluded from CI by the `destructive` marker; read-only live tests run in TeamCity.
 
 The sending channel must be online. Front can accept message creation and expose attachments while reporting `error_type: channel_offline` and `is_draft: true`; the write test treats that as a failure rather than claiming delivery succeeded. Reconnect the testing account's sending channel before rerunning. Test messages/drafts are retained in the testing account for inspection.

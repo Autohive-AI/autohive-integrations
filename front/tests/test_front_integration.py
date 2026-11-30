@@ -3,13 +3,13 @@ Live integration tests for the Front integration.
 
 Requires FRONT_ACCESS_TOKEN set in the environment or project .env.
 FRONT_TEST_ATTACHMENT_MESSAGE_ID selects a known PDF message for the attachment regression.
-Local-only: kept under tests/manual so TeamCity does not auto-discover these live tests.
+TeamCity discovers this suite and runs non-destructive tests; tests/teamcity.env supplies the PDF fixture selector.
 
 Safe read-only run:
-    pytest front/tests/manual/test_front_integration.py -m "integration and not destructive"
+    pytest front/tests/test_front_integration.py -m "integration and not destructive"
 
 Including destructive (send messages):
-    pytest front/tests/manual/test_front_integration.py -m "integration"
+    pytest front/tests/test_front_integration.py -m "integration"
 """
 
 import base64
