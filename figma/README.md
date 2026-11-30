@@ -92,7 +92,9 @@ Unit tests mock SDK `FetchResponse` objects and require no credentials.
 
 ## Live API tests
 
-The live suite covers all **17 read-only actions**, plus both write actions in a separate destructive lifecycle (19 actions total). Every response comes from the real Figma API. Identical reads are reused within one run to reduce rate-limit consumption. OAuth authentication uses `FIGMA_ACCESS_TOKEN` (preferred over the optional local PAT); TeamCity obtains it from the dedicated platform OAuth **Figma** test connection. Locally, set it in an uncommitted root `.env`. Refresh expired OAuth tokens through that connection; never commit tokens or paste them into PRs.
+The active live suite covers all **17 read-only actions**. Live tests for **Create Comment** and **Delete Comment** are temporarily skipped following internal discussion and agreement. Their separate destructive lifecycle test is retained with an unconditional pytest skip marker; setting the destructive opt-in does not override this skip. Mocked unit coverage for both write actions remains active, and the actions remain available in the integration (19 actions total).
+
+Every response in an executed live test comes from the real Figma API. Identical reads are reused within one run to reduce rate-limit consumption. OAuth authentication uses `FIGMA_ACCESS_TOKEN` (preferred over the optional local PAT); TeamCity obtains it from the dedicated platform OAuth **Figma** test connection. Locally, set it in an uncommitted root `.env`. Refresh expired OAuth tokens through that connection; never commit tokens or paste them into PRs.
 
 ### Local authentication and platform prerequisites
 
@@ -129,7 +131,9 @@ Run the safe read-only suite first:
 python -m pytest figma/tests/test_figma_integration.py -m "integration and not destructive" -v -rs
 ```
 
-**Warning: the following command creates and deletes real comments and replies. Use only a dedicated disposable file.** It requires both the marker selection and `FIGMA_RUN_DESTRUCTIVE_TESTS=1` in local `.env` or the environment:
+**Currently deferred:** the following command selects the retained write lifecycle, but pytest skips it under the agreement above. To reinstate live write testing, the skip marker must first be removed in a reviewed change.
+
+**Warning: once reinstated, this command creates and deletes real comments and replies. Use only a dedicated disposable file.** It also requires `FIGMA_RUN_DESTRUCTIVE_TESTS=1` in local `.env` or the environment:
 
 ```powershell
 python -m pytest figma/tests/test_figma_integration.py -m "integration and destructive" -v -rs

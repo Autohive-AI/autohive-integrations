@@ -345,8 +345,11 @@ class TestPublishedLibraries:
         assert first["meta"][resource][0]["key"] != second["meta"][resource][0]["key"]
 
 
+@pytest.mark.skip(reason="Create Comment and Delete Comment live tests are temporarily skipped by internal agreement.")
 @pytest.mark.destructive
 class TestCommentLifecycle:
+    """Retain write lifecycle coverage for when live write testing is reinstated."""
+
     async def test_create_reply_list_and_delete(self, env_credentials, fixture_value, live_context, call):
         if env_credentials("FIGMA_RUN_DESTRUCTIVE_TESTS") != "1":
             pytest.skip("Set FIGMA_RUN_DESTRUCTIVE_TESTS=1 only for a dedicated disposable comment fixture")
