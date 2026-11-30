@@ -64,6 +64,7 @@ class FrontDataParser:
             "type": raw_message.get("type", ""),
             "is_inbound": raw_message.get("is_inbound", False),
             "author": raw_message.get("author"),  # Can be None for external messages
+            "attachments": raw_message.get("attachments", []),
         }
 
         # Add optional fields if they exist

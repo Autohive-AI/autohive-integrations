@@ -100,10 +100,12 @@ No additional configuration fields are required as authentication is handled thr
   - `limit`: Maximum number of messages to return (optional, default: 50)
 - **Outputs:**
   - `messages`: Array of message objects with:
-    - Required fields: `id`, `type`, `is_inbound`, `author`
+    - Required fields: `id`, `type`, `is_inbound`, `author`, `attachments`
     - Optional fields: `recipients`, `subject`, `body`, `created_at`
   - `result`: Success status boolean
   - `error`: Error message (if operation failed)
+
+Attachments contain Front's original `filename`, `url`, `content_type`, `size`, and `metadata` when provided. Both message actions always return an `attachments` array (`[]` for messages without attachments). Inline images are retained; use `metadata.is_inline` and `content_type` to identify invoice PDFs.
 
 #### Action: `get_message`
 - **Description:** Get details of a specific message including attachments metadata
@@ -111,8 +113,8 @@ No additional configuration fields are required as authentication is handled thr
   - `message_id`: The message ID to retrieve (required)
 - **Outputs:**
   - `message`: Message object with:
-    - Required fields: `id`, `type`, `is_inbound`, `author`
-    - Optional fields: `recipients`, `subject`, `body`, `created_at`, `attachments` (array with url, filename, content_type for each attachment)
+    - Required fields: `id`, `type`, `is_inbound`, `author`, `attachments`
+    - Optional fields: `recipients`, `subject`, `body`, `created_at`
   - `result`: Success status boolean
   - `error`: Error message (if operation failed)
 
@@ -124,7 +126,7 @@ No additional configuration fields are required as authentication is handled thr
   - `file`: File object with base64-encoded content, name, contentType, and size
   - `result`: Success status boolean
   - `error`: Error message (if operation failed)
-- **Workflow:** Call `get_message` first to get attachment URLs, then use this action to download the file content
+- **Workflow:** Call `get_message` or `list_conversation_messages` to get attachment URLs, then download each needed attachment. Front requires authenticated downloads and attachment read access; see [Front attachment documentation](https://dev.frontapp.com/reference/attachments) and [download permissions](https://dev.frontapp.com/reference/download-attachment).
 
 #### Action: `create_message`
 - **Description:** Create a new message (starts new conversation) via a channel with optional file attachments
@@ -460,3 +462,17 @@ hiveup test front
 ```
 
 Unit tests use mock authentication. Optional live tests require dedicated test-account credentials and the [prepared-environment and safe-selector instructions](../CONTRIBUTING.md#running-integration-tests), not production-account testing.
+
+### Invoice PDFs from Front to Xero
+
+Read the message, select the invoice PDF from `message.attachments` by `filename` and `content_type`, and pass its `url` unchanged to `download_message_attachment`. The returned `file` contains `name`, `contentType`, base64 `content`, and `size`; pass that object to Xero's `attach_file_to_bill` with the correct `tenant_id` and existing DRAFT `bill_id`. Download each attachment separately when there are several PDFs.
+
+Bill selection, draft creation, and duplicate prevention belong to the calling workflow. Resolve the supplier/invoice reference to an existing bill before creating another, retain the selected bill ID, and check its existing attachments before retrying an upload. This Front fix does not create or modify Xero bills.
+
+To verify a dedicated Front test message has downloadable PDFs, set `FRONT_TEST_ATTACHMENT_MESSAGE_ID` and `FRONT_ACCESS_TOKEN`, then run:
+
+```bash
+pytest front/tests/test_front_integration.py -m integration -k message_pdf_attachments
+```
+
+Use a test message confirmed in Front to contain at least one PDF (and multiple PDFs to verify that case). A successful live run confirms retrieval and PDF bytes; validate attachment to the intended DRAFT bill and retry behavior in a Xero test organisation before enabling a scheduled workflow.

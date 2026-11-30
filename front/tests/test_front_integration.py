@@ -10,6 +10,7 @@ Including destructive (send messages):
     pytest front/tests/test_front_integration.py -m "integration"
 """
 
+import base64
 import json as _json
 from unittest.mock import AsyncMock
 
@@ -197,6 +198,37 @@ async def test_list_conversation_messages(live_context):
     assert result.type == ResultType.ACTION
     assert "messages" in result.result.data
     assert isinstance(result.result.data["messages"], list)
+
+
+async def test_message_pdf_attachments(live_context, env_credentials):
+    """Read a dedicated fixture message and download every PDF without writing to Front or Xero."""
+    message_id = env_credentials("FRONT_TEST_ATTACHMENT_MESSAGE_ID")
+    if not message_id:
+        pytest.skip("FRONT_TEST_ATTACHMENT_MESSAGE_ID not set; choose a test message with known PDF attachments")
+
+    raw = await live_context.fetch(f"https://api2.frontapp.com/messages/{message_id}")
+    assert raw.status == 200
+    raw_attachments = raw.data.get("attachments", [])
+    assert any(a.get("content_type") == "application/pdf" for a in raw_attachments), "Fixture must contain a PDF"
+
+    result = await front.execute_action("get_message", {"message_id": message_id}, live_context)
+    assert result.type == ResultType.ACTION, result.result
+    attachments = result.result.data["message"]["attachments"]
+    assert attachments == raw_attachments
+
+    for attachment in attachments:
+        if attachment.get("content_type") != "application/pdf":
+            continue
+        downloaded = await front.execute_action(
+            "download_message_attachment", {"attachment_url": attachment["url"]}, live_context
+        )
+        assert downloaded.type == ResultType.ACTION, downloaded.result
+        file = downloaded.result.data["file"]
+        content = base64.b64decode(file["content"], validate=True)
+        assert content.startswith(b"%PDF-")
+        assert file["contentType"].split(";")[0] == "application/pdf"
+        assert file["size"] == len(content)
+        assert len(content) == attachment["size"]
 
 
 async def test_get_message(live_context):
