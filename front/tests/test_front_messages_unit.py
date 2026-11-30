@@ -506,6 +506,8 @@ async def test_attachment_interrupted_download(mock_context, attachment_response
     [
         ('attachment; filename="Invoice 123.pdf"; size=10', "Invoice 123.pdf"),
         ("attachment; filename*=UTF-8''facture-%C3%A9.pdf", "facture-é.pdf"),
+        ("attachment; filename=\"facture-e.pdf\"; filename*=UTF-8''facture-%C3%A9.pdf", "facture-é.pdf"),
+        ("attachment; filename*=UTF-8''facture-%C3%A9.pdf; filename=\"facture-e.pdf\"", "facture-é.pdf"),
         ("", "fil_123"),
     ],
 )
@@ -517,3 +519,15 @@ async def test_attachment_filename(mock_context, attachment_response, dispositio
     )
     assert result.type == ResultType.ACTION
     assert result.result.data["file"]["name"] == expected
+
+
+async def test_attachment_invalid_utf8_filename_uses_ascii_fallback(mock_context, attachment_response):
+    attachment_response.headers["content-disposition"] = "attachment; filename=fallback.pdf; filename*=UTF-8''%FF.pdf"
+    with pytest.warns(_mod.aiohttp.multipart.BadContentDispositionParam):
+        result = await front.execute_action(
+            "download_message_attachment",
+            {"attachment_url": "https://api2.frontapp.com/download/fil_123"},
+            mock_context,
+        )
+    assert result.type == ResultType.ACTION
+    assert result.result.data["file"]["name"] == "fallback.pdf"

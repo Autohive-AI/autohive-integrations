@@ -6,7 +6,7 @@ from autohive_integrations_sdk import (
     ActionError,
 )
 from typing import Dict, Any, List
-from email.message import Message
+from aiohttp.multipart import content_disposition_filename, parse_content_disposition
 import base64
 import aiohttp
 import io
@@ -479,9 +479,8 @@ class DownloadMessageAttachmentAction(ActionHandler):
                     content_type = resp.headers.get("content-type", "application/octet-stream")
 
                     # Extract filename from Content-Disposition header or URL
-                    disposition = Message()
-                    disposition["Content-Disposition"] = resp.headers.get("content-disposition", "")
-                    filename = disposition.get_filename()
+                    _, disposition = parse_content_disposition(resp.headers.get("content-disposition", ""))
+                    filename = content_disposition_filename(disposition)
                     if not filename:
                         from urllib.parse import urlparse
 

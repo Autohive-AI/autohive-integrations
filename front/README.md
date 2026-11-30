@@ -465,7 +465,7 @@ Unit tests use mock authentication. Optional live tests require dedicated test-a
 
 ### Invoice PDFs from Front to Xero
 
-Read the message, select the invoice PDF from `message.attachments` by `filename` and `content_type`, and pass its `url` unchanged to `download_message_attachment`. Download filenames are parsed from standard and UTF-8 encoded Content-Disposition headers, with a URL fallback when absent. The returned `file` contains `name`, `contentType`, base64 `content`, and `size`; pass that object to Xero's `attach_file_to_bill` with the correct `tenant_id` and existing DRAFT `bill_id`. Download each attachment separately when there are several PDFs.
+Read the message, select the invoice PDF from `message.attachments` by `filename` and `content_type`, and pass its `url` unchanged to `download_message_attachment`. Download filenames prefer a valid UTF-8 `filename*` over the ASCII `filename` fallback in Content-Disposition, with a URL fallback when absent. The returned `file` contains `name`, `contentType`, base64 `content`, and `size`; pass that object to Xero's `attach_file_to_bill` with the correct `tenant_id` and existing DRAFT `bill_id`. Download each attachment separately when there are several PDFs.
 
 Bill selection, draft creation, and duplicate prevention belong to the calling workflow. Resolve the supplier/invoice reference to an existing bill before creating another, retain the selected bill ID, and check its existing attachments before retrying an upload. This Front fix does not create or modify Xero bills.
 

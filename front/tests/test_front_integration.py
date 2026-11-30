@@ -13,12 +13,9 @@ Including destructive (send messages):
 """
 
 import base64
-import json as _json
-from unittest.mock import AsyncMock
 
-import aiohttp
 import pytest
-from autohive_integrations_sdk import FetchResponse
+from autohive_integrations_sdk import ExecutionContext, HTTPError
 from autohive_integrations_sdk.integration import ResultType
 
 from front.front import front
@@ -27,30 +24,18 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def live_context(env_credentials, make_context):
+async def live_context(env_credentials):
     access_token = env_credentials("FRONT_ACCESS_TOKEN")
     if not access_token:
         pytest.skip("FRONT_ACCESS_TOKEN not set — skipping integration tests")
 
-    async def real_fetch(url, *, method="GET", json=None, headers=None, params=None, **kwargs):
-        merged_headers = dict(headers or {})
-        merged_headers["Authorization"] = f"Bearer {access_token}"
-
-        async with aiohttp.ClientSession() as session:
-            async with session.request(method, url, json=json, headers=merged_headers, params=params, **kwargs) as resp:
-                text = await resp.text()
-                resp.raise_for_status()
-                data = _json.loads(text) if text.strip() else {}
-                return FetchResponse(status=resp.status, headers=dict(resp.headers), data=data)
-
-    ctx = make_context(
+    async with ExecutionContext(
         auth={
             "auth_type": "PlatformOauth2",
             "credentials": {"access_token": access_token},
         }
-    )
-    ctx.fetch = AsyncMock(side_effect=real_fetch)
-    return ctx
+    ) as context:
+        yield context
 
 
 # ---------------------------------------------------------------------------
@@ -394,7 +379,7 @@ async def test_send_and_reply_with_pdf_attachments(live_context, env_credentials
         for _ in range(20):
             try:
                 return await live_context.fetch(f"https://api2.frontapp.com/messages/alt:uid:{uid}")
-            except aiohttp.ClientResponseError as error:
+            except HTTPError as error:
                 if error.status != 404:
                     raise
                 await asyncio.sleep(1)
