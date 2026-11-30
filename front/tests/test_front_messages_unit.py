@@ -140,8 +140,23 @@ class TestListConversationMessages:
 @pytest.mark.parametrize(
     "attachments",
     [
+        "missing",
         None,
         [],
+        [
+            {
+                "filename": "logo.png",
+                "url": "https://api2.frontapp.com/download/fil_inline",
+                "content_type": "image/png",
+                "metadata": {"is_inline": True, "cid": "logo"},
+            },
+            {
+                "filename": "invoice.pdf",
+                "url": "https://api2.frontapp.com/download/fil_pdf",
+                "content_type": "application/pdf",
+                "metadata": {"is_inline": False},
+            },
+        ],
         [
             {
                 "filename": "invoice.pdf",
@@ -162,7 +177,7 @@ class TestListConversationMessages:
 )
 async def test_message_attachment_metadata(mock_context, action, attachments):
     message = dict(SAMPLE_MESSAGE)
-    if attachments is not None:
+    if attachments != "missing":
         message["attachments"] = attachments
     is_list = action == "list_conversation_messages"
     mock_context.fetch.return_value = FetchResponse(
@@ -175,7 +190,7 @@ async def test_message_attachment_metadata(mock_context, action, attachments):
     assert result.type == ResultType.ACTION
     data = result.result.data
     returned = data["messages"][0] if is_list else data["message"]
-    assert returned["attachments"] == (attachments or [])
+    assert returned["attachments"] == ([] if attachments == "missing" else attachments or [])
     # Check the advertised schema too; SDK validation allows extra output fields.
     with open(os.path.join(_parent, "config.json")) as config_file:
         output = json.load(config_file)["actions"][action]["output_schema"]["properties"]
@@ -448,3 +463,57 @@ class TestDownloadMessageAttachment:
             assert base64.b64decode(file["content"]) == files[attachment["filename"]]
             session.get.assert_called_with(attachment["url"], headers={"Authorization": "Bearer test_token"})
         assert session.get.call_count == 2
+
+
+@pytest.fixture
+def attachment_response(monkeypatch):
+    response = MagicMock(status=200)
+    response.headers = {"content-type": "application/pdf"}
+    response.read = AsyncMock(return_value=b"%PDF-1.4\n%%EOF")
+    response.text = AsyncMock(return_value="Download denied")
+    session = MagicMock()
+    session.get.return_value.__aenter__ = AsyncMock(return_value=response)
+    session.get.return_value.__aexit__ = AsyncMock(return_value=False)
+    factory = MagicMock()
+    factory.return_value.__aenter__ = AsyncMock(return_value=session)
+    factory.return_value.__aexit__ = AsyncMock(return_value=False)
+    monkeypatch.setattr(_mod.aiohttp, "ClientSession", factory)
+    return response
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 429, 500])
+async def test_attachment_http_error(mock_context, attachment_response, status):
+    attachment_response.status = status
+    result = await front.execute_action(
+        "download_message_attachment", {"attachment_url": "https://api2.frontapp.com/download/fil_123"}, mock_context
+    )
+    assert result.type == ResultType.ACTION_ERROR
+    assert f"HTTP {status}" in result.result.message
+    attachment_response.read.assert_not_awaited()
+
+
+async def test_attachment_interrupted_download(mock_context, attachment_response):
+    attachment_response.read.side_effect = TimeoutError("Download timed out")
+    result = await front.execute_action(
+        "download_message_attachment", {"attachment_url": "https://api2.frontapp.com/download/fil_123"}, mock_context
+    )
+    assert result.type == ResultType.ACTION_ERROR
+    assert "Download timed out" in result.result.message
+
+
+@pytest.mark.parametrize(
+    "disposition, expected",
+    [
+        ('attachment; filename="Invoice 123.pdf"; size=10', "Invoice 123.pdf"),
+        ("attachment; filename*=UTF-8''facture-%C3%A9.pdf", "facture-é.pdf"),
+        ("", "fil_123"),
+    ],
+)
+async def test_attachment_filename(mock_context, attachment_response, disposition, expected):
+    if disposition:
+        attachment_response.headers["content-disposition"] = disposition
+    result = await front.execute_action(
+        "download_message_attachment", {"attachment_url": "https://api2.frontapp.com/download/fil_123"}, mock_context
+    )
+    assert result.type == ResultType.ACTION
+    assert result.result.data["file"]["name"] == expected

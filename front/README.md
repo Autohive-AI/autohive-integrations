@@ -105,7 +105,7 @@ No additional configuration fields are required as authentication is handled thr
   - `result`: Success status boolean
   - `error`: Error message (if operation failed)
 
-Attachments contain Front's original `filename`, `url`, `content_type`, `size`, and `metadata` when provided. Both message actions always return an `attachments` array (`[]` for messages without attachments). Inline images are retained; use `metadata.is_inline` and `content_type` to identify invoice PDFs.
+Attachments contain Front's original `filename`, `url`, `content_type`, `size`, and `metadata` when provided. Both message actions always return an `attachments` array (`[]` for absent, null, or empty attachments). Inline images are retained; use `metadata.is_inline` and `content_type` to identify invoice PDFs.
 
 #### Action: `get_message`
 - **Description:** Get details of a specific message including attachments metadata
@@ -465,14 +465,26 @@ Unit tests use mock authentication. Optional live tests require dedicated test-a
 
 ### Invoice PDFs from Front to Xero
 
-Read the message, select the invoice PDF from `message.attachments` by `filename` and `content_type`, and pass its `url` unchanged to `download_message_attachment`. The returned `file` contains `name`, `contentType`, base64 `content`, and `size`; pass that object to Xero's `attach_file_to_bill` with the correct `tenant_id` and existing DRAFT `bill_id`. Download each attachment separately when there are several PDFs.
+Read the message, select the invoice PDF from `message.attachments` by `filename` and `content_type`, and pass its `url` unchanged to `download_message_attachment`. Download filenames are parsed from standard and UTF-8 encoded Content-Disposition headers, with a URL fallback when absent. The returned `file` contains `name`, `contentType`, base64 `content`, and `size`; pass that object to Xero's `attach_file_to_bill` with the correct `tenant_id` and existing DRAFT `bill_id`. Download each attachment separately when there are several PDFs.
 
 Bill selection, draft creation, and duplicate prevention belong to the calling workflow. Resolve the supplier/invoice reference to an existing bill before creating another, retain the selected bill ID, and check its existing attachments before retrying an upload. This Front fix does not create or modify Xero bills.
 
 To verify a dedicated Front test message has downloadable PDFs, set `FRONT_TEST_ATTACHMENT_MESSAGE_ID` and `FRONT_ACCESS_TOKEN`, then run:
 
 ```bash
-pytest front/tests/test_front_integration.py -m integration -k message_pdf_attachments
+pytest front/tests/manual/test_front_integration.py -m integration -k message_pdf_attachments
 ```
 
 Use a test message confirmed in Front to contain at least one PDF (and multiple PDFs to verify that case). A successful live run confirms retrieval and PDF bytes; validate attachment to the intended DRAFT bill and retry behavior in a Xero test organisation before enabling a scheduled workflow.
+
+Live action tests are intentionally local-only under `tests/manual/`, outside TeamCity's top-level `tests/test_*_integration.py` discovery. Mocked `test_*_unit.py` tests continue to run in CI. Set the fixture selectors in a gitignored local `.env`; no OAuth token is committed. The verified testing-account PDF message is `msg_33tafug8`.
+
+To exercise every Front action locally, also set `FRONT_TEST_CHANNEL_ID` to a sending email channel and `FRONT_TEST_RECIPIENT_CHANNEL_ID` to a Front-hosted inbound channel (`@in.frontapp.com`), both owned by the testing account and run:
+
+```bash
+pytest front/tests/manual/test_front_integration.py -m integration
+```
+
+This includes a conversation status update using its existing status and two messages between the selected test-account channels (a new message with two PDFs and a reply with one PDF). Message creation polls Front's documented message UID alias until the message is available. These write tests remain opt-in and are excluded from CI with the rest of the local live suite.
+
+The sending channel must be online. Front can accept message creation and expose attachments while reporting `error_type: channel_offline` and `is_draft: true`; the write test treats that as a failure rather than claiming delivery succeeded. Reconnect the testing account's sending channel before rerunning. Test messages/drafts are retained in the testing account for inspection.
