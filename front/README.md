@@ -23,7 +23,7 @@ The integration uses Front's OAuth2 platform authentication. Users need to authe
 **Authentication Type:** Platform (Front)
 
 **Required Scopes:**
-- `Shared resources` - Access to workspace-wide conversations and data
+- `Shared resources` - Required for shared inboxes and conversations in the connected workspaces. The inbox and conversation actions use this namespace; it is not an unused permission. See [Front OAuth namespaces and permissions](https://dev.frontapp.com/docs/create-and-manage-apps).
 
 No additional configuration fields are required as authentication is handled through Front's OAuth2 flow.
 
@@ -278,7 +278,7 @@ These actions provide convenient search functionality using client-side filterin
 
 ## Requirements
 
-- Python dependencies are handled by the Autohive platform
+- Requires `autohive-integrations-sdk~=2.1.0` (SDK 2.1.x); Python dependencies are handled by the Autohive platform
 - Front API access
 - Valid Front workspace with appropriate permissions
 
