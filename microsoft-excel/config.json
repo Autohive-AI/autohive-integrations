@@ -10,6 +10,7 @@
     "scopes": [
       "Files.Read",
       "Files.ReadWrite",
+      "Files.ReadWrite.All",
       "offline_access"
     ]
   },

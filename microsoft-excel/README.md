@@ -24,6 +24,7 @@ This integration uses platform authentication with Microsoft 365 OAuth 2.0.
 Required scopes:
 - `Files.Read` - Read access to workbooks
 - `Files.ReadWrite` - Read and write access to workbooks
+- `Files.ReadWrite.All` - Read and write files the user can access across SharePoint libraries
 - `offline_access` - Refresh token support
 
 ## SharePoint workbooks
@@ -66,8 +67,9 @@ Read a SharePoint workbook (use the same `drive_id` when writing or formatting):
 
 Requests use `/drives/{drive_id}/items/{workbook_id}/workbook/...` when a drive is
 specified. The connected account must have access to the library and Edit access
-for writes. This change does not request broader OAuth scopes; Microsoft's Excel
-API documents delegated `Files.ReadWrite` for workbook read/write operations.
+for writes. SharePoint access requests delegated `Files.ReadWrite.All`. The backend
+Microsoft Excel OAuth provider must request this scope too; existing connections
+must reconnect after deployment to obtain a token containing it.
 
 If a workbook returns `404 itemNotFound`, verify that its `drive_id` and driveItem
 ID belong together. For access errors, check the Excel connection's consent and
