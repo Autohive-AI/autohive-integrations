@@ -19,12 +19,6 @@
       "write_contact",
       "read_company",
       "read_note",
-      "read_contact_note",
-      "read_candidate_note",
-      "read_job_note",
-      "read_jobapplication_note",
-      "read_placement_note",
-      "read_company_note",
       "read_jobapplication",
       "write_jobapplication",
       "read_placement"

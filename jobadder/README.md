@@ -11,10 +11,11 @@ This integration uses JobAdder OAuth 2.0 through Autohive. It requests only the 
 - `read_jobad`
 - `read_candidate` and `write_candidate`
 - `read_contact`, `write_contact`, `read_company`, and `read_note`
-- `read_contact_note`, `read_candidate_note`, `read_job_note`, `read_jobapplication_note`, `read_placement_note`, and `read_company_note`
 - `read_jobapplication` and `write_jobapplication`
 - `read_placement`
 - `offline_access` so Autohive can refresh JobAdder's 60-minute access tokens
+
+`read_note` covers the notes and note-type endpoints used by this integration. Keeping a single note scope leaves room for `read_jobad` within JobAdder's authorization request limit.
 
 JobAdder returns the account's API base URL during OAuth. Autohive stores that URL as connection metadata; the integration requires it and validates that it is an HTTPS `jobadder.com` URL before making requests. Reconnect accounts created before this metadata was available.
 
