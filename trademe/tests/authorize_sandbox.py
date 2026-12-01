@@ -4,6 +4,7 @@ import asyncio
 from getpass import getpass
 from pathlib import Path
 import sys
+from tempfile import NamedTemporaryFile
 from urllib.parse import parse_qs, urlencode
 
 import aiohttp
@@ -32,14 +33,25 @@ async def exchange(session, path, header, params=None):
 
 
 def save_credentials(path, credentials):
-    """Replace only Trade Me credentials; preserve other local settings."""
+    """Save credentials atomically with owner-only Unix file permissions."""
+    if path.exists():
+        path.chmod(0o600)
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     lines = [line for line in lines if line.partition("=")[0].strip() not in credentials]
     for key, value in credentials.items():
         if any(char in value for char in "\r\n\"'"):
             raise ValueError("Credential contains an unsupported character.")
         lines.append(f'{key}="{value}"')
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary_path = None
+    try:
+        # NamedTemporaryFile creates the file with mode 0600 on Unix, before writing secrets.
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=".env-", delete=False) as temporary:
+            temporary_path = Path(temporary.name)
+            temporary.write("\n".join(lines) + "\n")
+        temporary_path.replace(path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 async def main():

@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+import stat
 from urllib.parse import unquote
 from unittest.mock import AsyncMock, MagicMock
 
@@ -174,6 +177,49 @@ def test_save_credentials(tmp_path):
     path.write_text("OTHER_KEY=preserve\nTRADEME_ACCESS_TOKEN=old\n")
     save_credentials(path, {"TRADEME_ACCESS_TOKEN": "new"})  # nosec B105 - mock credential
     assert path.read_text() == 'OTHER_KEY=preserve\nTRADEME_ACCESS_TOKEN="new"\n'
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix file modes require a POSIX filesystem")
+@pytest.mark.parametrize("existing", [False, True])
+def test_save_credentials_permissions(tmp_path, monkeypatch, existing):
+    path = tmp_path / ".env"
+    if existing:
+        path.write_text("OTHER_KEY=preserve\n")
+        path.chmod(0o644)
+    replace = Path.replace
+
+    def check_replace(source, destination):
+        assert source.parent == path.parent
+        assert stat.S_IMODE(source.stat().st_mode) == 0o600
+        if existing:
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+            assert path.read_text() == "OTHER_KEY=preserve\n"
+        else:
+            assert not path.exists()
+        return replace(source, destination)
+
+    monkeypatch.setattr(Path, "replace", check_replace)
+    previous_umask = os.umask(0o022)
+    try:
+        save_credentials(path, {"TRADEME_ACCESS_TOKEN": "new"})  # nosec B105 - mock credential
+    finally:
+        os.umask(previous_umask)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_save_credentials_replace_failure(tmp_path, monkeypatch):
+    path = tmp_path / ".env"
+    path.write_text("OTHER_KEY=preserve\n")
+
+    def fail_replace(source, destination):
+        raise OSError("Replacement failed")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    with pytest.raises(OSError, match="Replacement failed"):
+        save_credentials(path, {"TRADEME_ACCESS_TOKEN": "new"})  # nosec B105 - mock credential
+    assert path.read_text() == "OTHER_KEY=preserve\n"
+    assert list(tmp_path.iterdir()) == [path]
 
 
 async def test_token_exchange():
