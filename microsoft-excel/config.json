@@ -1,7 +1,7 @@
 {
   "name": "Microsoft Excel",
   "display_name": "Microsoft Excel",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "entry_point": "microsoft_excel.py",
   "description": "Read, write, and manipulate Excel workbooks stored in OneDrive/SharePoint via Microsoft Graph API.",
   "auth": {
@@ -10,6 +10,7 @@
     "scopes": [
       "Files.Read",
       "Files.ReadWrite",
+      "Files.ReadWrite.All",
       "offline_access"
     ]
   },
@@ -20,13 +21,17 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive to browse. Omit for the connected user's OneDrive."
+          },
           "name_contains": {
             "type": "string",
             "description": "Filter workbooks whose name contains this string."
           },
           "folder_path": {
             "type": "string",
-            "description": "Folder path to search in (default: root)."
+            "description": "Folder path relative to the selected drive root (default: root). Lists direct children only."
           },
           "page_size": {
             "type": "integer",
@@ -55,6 +60,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -81,6 +90,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -104,6 +117,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -145,6 +162,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -187,6 +208,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -214,6 +239,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -260,6 +289,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -300,6 +333,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -338,6 +375,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -365,6 +406,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -392,6 +437,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -427,6 +476,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -463,6 +516,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -494,6 +551,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -540,6 +601,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -575,6 +640,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -602,6 +671,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."

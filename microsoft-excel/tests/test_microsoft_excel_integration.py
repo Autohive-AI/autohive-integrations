@@ -1,0 +1,171 @@
+"""Live Excel checks. Writes only touch newly created disposable test files."""
+
+import asyncio
+import importlib.util
+import os
+import uuid
+from pathlib import Path
+
+import aiohttp
+import pytest
+import pytest_asyncio
+from autohive_integrations_sdk import ExecutionContext
+
+spec = importlib.util.spec_from_file_location("excel_live", Path(__file__).parents[1] / "microsoft_excel.py")
+excel = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(excel)
+pytestmark = pytest.mark.integration
+GRAPH = "https://graph.microsoft.com/v1.0"
+
+
+@pytest_asyncio.fixture
+async def live_context():
+    token = os.environ.get("MICROSOFT_EXCEL_ACCESS_TOKEN")
+    if not token:
+        pytest.skip("MICROSOFT_EXCEL_ACCESS_TOKEN is not set")
+    async with ExecutionContext(auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": token}}) as ctx:
+        yield ctx
+
+
+async def action(ctx, name, inputs):
+    result = await excel.microsoft_excel.execute_action(name, inputs, ctx)
+    data = result.result.data
+    assert data.get("result") is True, f"{name}: {data.get('error', result)}"
+    return data
+
+
+@pytest.fixture
+def existing_workbook():
+    workbook_id = os.environ.get("MICROSOFT_EXCEL_TEST_WORKBOOK_ID")
+    if not workbook_id:
+        pytest.skip("MICROSOFT_EXCEL_TEST_WORKBOOK_ID is not set")
+    inputs = {"workbook_id": workbook_id}
+    if drive_id := os.environ.get("MICROSOFT_EXCEL_TEST_DRIVE_ID"):
+        inputs["drive_id"] = drive_id
+    return inputs
+
+
+async def test_read_existing_workbook(live_context, existing_workbook):
+    book = await action(live_context, "excel_get_workbook", existing_workbook)
+    assert book["workbook"]["id"] == existing_workbook["workbook_id"]
+    sheets = await action(live_context, "excel_list_worksheets", existing_workbook)
+    assert sheets["worksheets"], "Select an XLSX workbook containing at least one worksheet"
+    ws = {**existing_workbook, "worksheet_name": sheets["worksheets"][0]["name"]}
+    data = await action(live_context, "excel_read_range", {**ws, "range": "A1:B2"})
+    assert "values" in data
+    await action(live_context, "excel_get_used_range", {**ws, "values_only": True, "max_cells": 100})
+    await action(live_context, "excel_list_tables", existing_workbook)
+
+
+@pytest.mark.destructive
+@pytest.mark.parametrize("mode", ["onedrive-default", "onedrive-explicit", "sharepoint"])
+async def test_all_actions_on_disposable_workbooks(live_context, mode):
+    if mode == "sharepoint":
+        drive_id = os.environ.get("MICROSOFT_EXCEL_TEST_DRIVE_ID")
+        if not drive_id:
+            pytest.skip("MICROSOFT_EXCEL_TEST_DRIVE_ID must select a dedicated SharePoint test library")
+    else:
+        drive_id = (await live_context.fetch(f"{GRAPH}/me/drive", method="GET"))["id"]
+    folder = await live_context.fetch(
+        f"{GRAPH}/drives/{drive_id}/root/children",
+        method="POST",
+        json={
+            "name": f"Autohive Excel QA {uuid.uuid4().hex}",
+            "folder": {},
+            "@microsoft.graph.conflictBehavior": "fail",
+        },
+    )
+    files = []
+    headers = {"Authorization": f"Bearer {os.environ['MICROSOFT_EXCEL_ACCESS_TOKEN']}"}
+    async with aiohttp.ClientSession(headers=headers, raise_for_status=True) as http:
+        try:
+            content = (Path(__file__).parent / "fixtures" / "register.xlsx").read_bytes()
+            for name in ("Register.xlsx", "Pagination.xlsx"):
+                async with http.put(
+                    f"{GRAPH}/drives/{drive_id}/items/{folder['id']}:/{name}:/content",
+                    data=content,
+                    headers={"Content-Type": excel.EXCEL_MIMETYPE},
+                ) as response:
+                    files.append(await response.json())
+            # Graph can expose a just-uploaded file before its XLSX MIME type is indexed.
+            for _ in range(10):
+                ready = await live_context.fetch(
+                    f"{GRAPH}/drives/{drive_id}/items/{folder['id']}/children", method="GET"
+                )
+                indexed = [
+                    f for f in ready.get("value", []) if f.get("file", {}).get("mimeType") == excel.EXCEL_MIMETYPE
+                ]
+                if len(indexed) == 2:
+                    break
+                await asyncio.sleep(1)
+            else:
+                pytest.fail("Graph did not finish indexing the two uploaded XLSX fixtures")
+            scope = {} if mode == "onedrive-default" else {"drive_id": drive_id}
+            common = {**scope, "workbook_id": files[0]["id"]}
+            ws = {**common, "worksheet_name": "Register"}
+            listed = await action(
+                live_context, "excel_list_workbooks", {**scope, "folder_path": folder["name"], "page_size": 1}
+            )
+            assert listed.get("next_page_token"), "Two files must produce a second page"
+            second = await action(
+                live_context,
+                "excel_list_workbooks",
+                {**scope, "folder_path": folder["name"], "page_size": 1, "page_token": listed["next_page_token"]},
+            )
+            assert {w["id"] for w in listed["workbooks"] + second["workbooks"]} == {f["id"] for f in files}
+            book = await action(live_context, "excel_get_workbook", common)
+            assert book["worksheets"], "Workbook metadata must include real worksheet results"
+            sheets = await action(live_context, "excel_list_worksheets", common)
+            assert "Register" in [s["name"] for s in sheets["worksheets"]]
+            values = [["Name", "Quantity"], ["Gift B", 2], ["Gift A", 1]]
+            await action(live_context, "excel_write_range", {**ws, "range": "A1:B3", "values": values})
+            read = await action(live_context, "excel_read_range", {**ws, "range": "A1:B3"})
+            assert read["values"] == values
+            await action(live_context, "excel_get_used_range", ws)
+            await action(live_context, "excel_get_used_range", {**ws, "values_only": True})
+            await action(live_context, "excel_create_worksheet", {**common, "name": "Disposable"})
+            await action(live_context, "excel_delete_worksheet", {**common, "worksheet_name": "Disposable"})
+            created = await action(live_context, "excel_create_table", {**ws, "range": "A1:B3", "has_headers": True})
+            # A successful write can precede its visibility to a separate workbook read.
+            for _ in range(10):
+                tables = await action(live_context, "excel_list_tables", common)
+                if created["table"]["id"] in [t["id"] for t in tables["tables"]]:
+                    break
+                await asyncio.sleep(1)
+            else:
+                pytest.fail("The created table did not become visible")
+            assert len(tables["tables"]) == 1
+            table = {**common, "table_name": created["table"]["name"]}
+            await action(live_context, "excel_get_table_data", table)
+            await action(live_context, "excel_add_table_row", {**table, "rows": [["Gift C", 3]]})
+            await action(
+                live_context, "excel_update_table_row", {**table, "row_index": 0, "values": ["Gift Updated", 9]}
+            )
+            await action(live_context, "excel_delete_table_row", {**table, "row_index": 2})
+            await action(
+                live_context,
+                "excel_apply_filter",
+                {**table, "column_index": 0, "filter_criteria": {"filterOn": "values", "values": ["Gift A"]}},
+            )
+            await action(live_context, "excel_clear_filter", table)
+            await action(
+                live_context,
+                "excel_sort_range",
+                {**ws, "range": "A1:B3", "sort_fields": [{"column_index": 1, "ascending": True}], "has_headers": True},
+            )
+            await action(
+                live_context,
+                "excel_format_range",
+                {**ws, "range": "A1:B1", "format": {"font": {"bold": True}, "fill": {"color": "#FFFF00"}}},
+            )
+            final = await action(live_context, "excel_read_range", {**ws, "range": "A1:B3"})
+            assert final["values"] == [["Name", "Quantity"], ["Gift A", 1], ["Gift Updated", 9]]
+        finally:
+            # Excel's implicit coauthoring locks can outlive the last request.
+            for file in files:
+                async with http.delete(
+                    f"{GRAPH}/drives/{drive_id}/items/{file['id']}", headers={"Prefer": "bypass-shared-lock"}
+                ):
+                    pass
+            async with http.delete(f"{GRAPH}/drives/{drive_id}/items/{folder['id']}"):
+                pass
