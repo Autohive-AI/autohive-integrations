@@ -1,4 +1,4 @@
-# Trade Me
+# Trade Me for Sellers
 
 Read your Trade Me account details and seller listings. This first version has
 five read-only actions. All actions require the `MyTradeMeRead` permission.
