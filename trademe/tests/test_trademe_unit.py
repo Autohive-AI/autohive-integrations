@@ -47,11 +47,25 @@ async def test_profile(mock_context):
     )
 
 
-async def test_explicit_production(mock_context):
-    mock_context.auth["credentials"]["environment"] = "production"
+@pytest.mark.parametrize(
+    "environment,host",
+    [
+        ("sandbox", "https://api.tmsandbox.co.nz/"),
+        ("Sandbox", "https://api.tmsandbox.co.nz/"),
+        ("SANDBOX", "https://api.tmsandbox.co.nz/"),
+        ("sAnDbOx", "https://api.tmsandbox.co.nz/"),
+        ("production", "https://api.trademe.co.nz/"),
+        ("Production", "https://api.trademe.co.nz/"),
+        ("PRODUCTION", "https://api.trademe.co.nz/"),
+        ("pRoDuCtIoN", "https://api.trademe.co.nz/"),
+    ],
+)
+async def test_environment_case(environment, host, mock_context):
+    mock_context.auth["credentials"]["environment"] = environment
     mock_context.fetch.return_value = response({"SellingCount": 0})
-    await trademe.execute_action("get_profile", {}, mock_context)
-    assert mock_context.fetch.call_args.args[0].startswith("https://api.trademe.co.nz/")
+    result = await trademe.execute_action("get_profile", {}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.call_args.args[0] == f"{host}v1/MyTradeMe/Summary.json"
 
 
 async def test_default_is_sandbox(mock_context):
@@ -139,8 +153,9 @@ async def test_invalid_inputs(action, inputs, mock_context):
     mock_context.fetch.assert_not_awaited()
 
 
-async def test_invalid_environment(mock_context):
-    mock_context.auth["credentials"]["environment"] = "https://other.example"
+@pytest.mark.parametrize("environment", ["https://other.example", "staging", "", "sandbox.example", None, 1])
+async def test_invalid_environment(environment, mock_context):
+    mock_context.auth["credentials"]["environment"] = environment
     result = await trademe.execute_action("get_profile", {}, mock_context)
     assert result.type == ResultType.VALIDATION_ERROR
     mock_context.fetch.assert_not_awaited()

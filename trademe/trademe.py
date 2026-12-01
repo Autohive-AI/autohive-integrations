@@ -51,7 +51,7 @@ def api_error(status):
 
 async def get(context: ExecutionContext, path: str, params=None):
     credentials = context.auth["credentials"]
-    host = API_HOSTS[credentials.get("environment", "sandbox")]
+    host = API_HOSTS[credentials.get("environment", "sandbox").strip().lower()]
     headers = {
         "Authorization": oauth_header(
             credentials["consumer_key"],

@@ -1,6 +1,6 @@
 {
     "name": "Trade Me",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "display_name": "Trade Me",
     "description": "Read Trade Me account details and seller listings in the sandbox or production environment.",
     "entry_point": "trademe.py",
@@ -41,13 +41,10 @@
                 },
                 "environment": {
                     "type": "string",
-                    "enum": [
-                        "sandbox",
-                        "production"
-                    ],
+                    "pattern": "^(?:[sS][aA][nN][dD][bB][oO][xX]|[pP][rR][oO][dD][uU][cC][tT][iI][oO][nN])$",
                     "default": "sandbox",
                     "label": "Environment",
-                    "help_text": "Sandbox is the default. Production requires a separately approved application and credentials."
+                    "help_text": "Enter sandbox or production in any letter case. Sandbox is the default. Production requires a separately approved application and credentials."
                 }
             },
             "required": [

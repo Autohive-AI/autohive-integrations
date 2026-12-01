@@ -88,7 +88,7 @@ TRADEME_TEST_LISTING_ID=
 
 The integration uses custom authentication because Trade Me uses OAuth 1.0a.
 Supply `consumer_key`, `consumer_secret`, `access_token`, and
-`access_token_secret`. Set `environment` to `sandbox` or `production`. If omitted,
+`access_token_secret`. Set `environment` to `sandbox` or `production` in any letter case (for example, `Sandbox`). If omitted,
 the environment is `sandbox`. Host URLs are fixed by the integration.
 
 The Autohive connection form requires manual entry of all four credentials.
