@@ -79,19 +79,22 @@ async def test_no_matching_addresses_is_success(mock_context):
 
 
 @pytest.mark.parametrize(
-    "action, inputs",
+    "action, inputs, expected_type",
     [
-        ("search_addresses", {"query": " a  "}),
-        ("search_addresses", {"query": "Victoria", "count": 11}),
-        ("search_addresses", {"query": "Victoria", "count": 0}),
-        ("search_addresses", {"query": "Victoria", "count": "5"}),
-        ("get_address", {"address_id": "../123"}),
-        ("get_address", {"address_id": "１２３"}),
+        ("search_addresses", {}, ResultType.VALIDATION_ERROR),
+        ("search_addresses", {"query": " a  "}, ResultType.ACTION_ERROR),
+        ("search_addresses", {"query": "Victoria", "count": 11}, ResultType.VALIDATION_ERROR),
+        ("search_addresses", {"query": "Victoria", "count": 0}, ResultType.VALIDATION_ERROR),
+        ("search_addresses", {"query": "Victoria", "count": "5"}, ResultType.VALIDATION_ERROR),
+        ("get_address", {"address_id": "../123"}, ResultType.ACTION_ERROR),
+        ("get_address", {"address_id": "１２３"}, ResultType.ACTION_ERROR),
     ],
 )
-async def test_invalid_inputs_never_make_requests(mock_context, action, inputs):
+async def test_invalid_inputs_never_make_requests(mock_context, action, inputs, expected_type):
     result = await nz_post.execute_action(action, inputs, mock_context)
-    assert result.type in (ResultType.VALIDATION_ERROR, ResultType.ACTION_ERROR)
+    assert result.type == expected_type
+    if expected_type == ResultType.VALIDATION_ERROR:
+        assert result.result["source"] == "input"
     mock_context.fetch.assert_not_awaited()
 
 
@@ -171,10 +174,27 @@ async def test_http_failures_do_not_echo_provider_bodies(mock_context, status):
 
 
 async def test_rate_limit_preserves_retry_guidance(mock_context):
-    mock_context.fetch.side_effect = [token_response(), RateLimitError(23, 429, "sensitive-provider-body")]
+    mock_context.fetch.side_effect = [
+        token_response(),
+        RateLimitError(23, 429, "sensitive-provider-body", headers={"Set-Cookie": "private-cookie"}),
+    ]
     result = await lookup(mock_context)
     assert result.type == ResultType.ACTION_ERROR
     assert "23 seconds" in result.result.message
+    assert "sensitive-provider-body" not in str(result)
+    assert "private-cookie" not in str(result)
+    assert mock_context.fetch.await_count == 2
+
+
+@pytest.mark.parametrize("token_request", [True, False])
+async def test_http_error_headers_are_not_disclosed(mock_context, token_request):
+    error = HTTPError(403, "private-provider-body", headers={"Set-Cookie": "private-cookie"})
+    mock_context.fetch.side_effect = [error] if token_request else [token_response(), error]
+    result = await lookup(mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "private-provider-body" not in str(result)
+    assert "private-cookie" not in str(result)
+    assert mock_context.fetch.await_count == (1 if token_request else 2)
 
 
 async def test_token_error_does_not_echo_credentials(mock_context):
@@ -316,23 +336,25 @@ async def test_addresschecker_empty_matches_are_success(mock_context, action, in
 
 
 @pytest.mark.parametrize(
-    "action,inputs",
+    "action,inputs,expected_type",
     [
-        ("check_address", {}),
-        ("check_address", {"address_line_1": "   "}),
-        ("check_address", {"address_line_1": "8 water", "count": 11}),
-        ("check_address", {"address_line_1": "8 water", "address_line_2": 42}),
-        ("get_postal_address_details", {"dpid": "../109570"}),
-        ("get_postal_address_details", {"dpid": "１２３"}),
-        ("get_postal_address_details", {"dpid": 109570}),
-        ("search_partial_addresses", {"query": "   "}),
-        ("search_partial_addresses", {"query": "willis", "count": 0}),
-        ("search_partial_addresses", {"query": "willis", "count": "5"}),
+        ("check_address", {}, ResultType.VALIDATION_ERROR),
+        ("check_address", {"address_line_1": "   "}, ResultType.ACTION_ERROR),
+        ("check_address", {"address_line_1": "8 water", "count": 11}, ResultType.VALIDATION_ERROR),
+        ("check_address", {"address_line_1": "8 water", "address_line_2": 42}, ResultType.VALIDATION_ERROR),
+        ("get_postal_address_details", {"dpid": "../109570"}, ResultType.ACTION_ERROR),
+        ("get_postal_address_details", {"dpid": "１２３"}, ResultType.ACTION_ERROR),
+        ("get_postal_address_details", {"dpid": 109570}, ResultType.VALIDATION_ERROR),
+        ("search_partial_addresses", {"query": "   "}, ResultType.ACTION_ERROR),
+        ("search_partial_addresses", {"query": "willis", "count": 0}, ResultType.VALIDATION_ERROR),
+        ("search_partial_addresses", {"query": "willis", "count": "5"}, ResultType.VALIDATION_ERROR),
     ],
 )
-async def test_addresschecker_invalid_input_makes_no_request(mock_context, action, inputs):
+async def test_addresschecker_invalid_input_makes_no_request(mock_context, action, inputs, expected_type):
     result = await nz_post.execute_action(action, inputs, mock_context)
-    assert result.type in (ResultType.VALIDATION_ERROR, ResultType.ACTION_ERROR)
+    assert result.type == expected_type
+    if expected_type == ResultType.VALIDATION_ERROR:
+        assert result.result["source"] == "input"
     mock_context.fetch.assert_not_awaited()
 
 

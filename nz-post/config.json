@@ -1,7 +1,7 @@
 {
     "name": "NZ Post",
     "display_name": "NZ Post",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Search, check, and retrieve New Zealand addresses using ParcelAddress and NZPost.AddressChecker with Autohive's shared credentials.",
     "entry_point": "nz_post.py",
     "supports_billing": false,

@@ -94,11 +94,11 @@ Missing deployment credentials produce an administrator-facing setup error.
 5. Deploy the integration through Autohive's normal integration deployment process
    and enable it after live verification. No end-user NZ Post connection is required.
 
-All five actions passed live production verification through the real SDK HTTP
-client. The three live tests cover ParcelAddress search/details, AddressChecker
-matching/postal details, and partial-address search. Local credentials are stored
-in the ignored root `.env`; deployment still requires secure runtime credential injection.
-Approval for the intended multi-customer use remains a release prerequisite.
+The three live tests cover all five actions through the real SDK HTTP client.
+Run them with approved application credentials to verify the current release.
+Store local credentials in the ignored root `.env`. Deployment requires secure
+runtime credential injection. Approval for the intended multi-customer use
+remains a release prerequisite.
 
 ## Limits and scope
 
@@ -119,25 +119,37 @@ Approval for the intended multi-customer use remains a release prerequisite.
 
 ## Tests and validation
 
-Install Python 3.13+, the repository test requirements, and this integration's requirements.
+Use Python 3.13+ and `autohive-integrations-sdk~=2.1.0`. Install the repository
+test requirements and this integration's requirements. Install the Python HiveUp
+CLI from the [Tooling repository](https://github.com/Autohive-AI/autohive-integrations-tooling#install-hiveup-from-a-local-build).
 Run from the repository root:
 
 ```sh
-pytest nz-post/ -v
-python ../autohive-integrations-tooling/scripts/validate_integration.py nz-post
-python ../autohive-integrations-tooling/scripts/check_code.py nz-post
+hiveup test nz-post
+hiveup validate --base-ref <base-ref> nz-post
 ```
 
-For live tests, set the production `NZPOST_CLIENT_ID` and `NZPOST_CLIENT_SECRET` in a local root `.env`
+Replace `<base-ref>` with the fetched target ref for the pull request. For local
+checks without a pull request base, omit `--base-ref`; history checks will skip.
+
+For live tests, set `NZPOST_CLIENT_ID` and `NZPOST_CLIENT_SECRET` for a dedicated,
+approved test application in a local root `.env`
 (see `.env.example`). Run explicitly:
 
 ```sh
-pytest nz-post/tests/test_nz_post_integration.py -m integration -v
+python -m pytest nz-post/tests/test_nz_post_integration.py -m "integration and not destructive" -v
 ```
 
 Missing credentials skip the live tests. They use the real SDK HTTP client and
 make address lookup calls only. They cover ParcelAddress search/details,
 AddressChecker matching/postal details, and partial-address search.
+
+TeamCity reads `tests/teamcity.env`. Both credential entries use `ah:secret`
+because this integration has no custom user connection. Ask the Autohive team
+to add the test application's values to the secret store under `nz-post` and
+the variable names `NZPOST_CLIENT_ID` and `NZPOST_CLIENT_SECRET`. TeamCity
+cannot run these tests until both secrets are supplied. Root `.env.example`
+also lists both variables. Do not commit credential values.
 
 ## Official references
 

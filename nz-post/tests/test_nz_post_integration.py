@@ -4,6 +4,7 @@ pytest nz-post/tests/test_nz_post_integration.py -m integration -v
 """
 
 import pytest
+import pytest_asyncio
 from autohive_integrations_sdk import ExecutionContext, ResultType
 
 from nz_post import _token_cache, nz_post
@@ -11,14 +12,16 @@ from nz_post import _token_cache, nz_post
 pytestmark = pytest.mark.integration
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def live_context(env_credentials):
     if not env_credentials("NZPOST_CLIENT_ID") or not env_credentials("NZPOST_CLIENT_SECRET"):
         pytest.skip("NZPOST_CLIENT_ID and NZPOST_CLIENT_SECRET are required")
     _token_cache.clear()
-    async with ExecutionContext(auth={}) as context:
-        yield context
-    _token_cache.clear()
+    try:
+        async with ExecutionContext(auth={}) as context:
+            yield context
+    finally:
+        _token_cache.clear()
 
 
 async def test_search_and_get_address(live_context):
