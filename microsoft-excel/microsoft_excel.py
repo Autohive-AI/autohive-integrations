@@ -52,10 +52,11 @@ class ListWorkbooks(ActionHandler):
             else:
                 url = f"{drive_url}/root/children"
 
+            # File names break timestamp ties so page boundaries remain deterministic.
             params = {
                 "$top": min(page_size, 100),
                 "$select": "id,name,webUrl,lastModifiedDateTime,file,size,parentReference",
-                "$orderby": "lastModifiedDateTime desc",
+                "$orderby": "lastModifiedDateTime desc,name",
             }
 
             if page_token:

@@ -174,3 +174,34 @@ This integration uses the [Microsoft Graph Excel API](https://learn.microsoft.co
 - Only `.xlsx` files are supported
 - Large range operations (>5M cells) should be avoided
 - Sessions expire after 5-7 minutes of inactivity
+
+## Automated tests
+
+Mocked regression tests cover all 18 actions with default OneDrive and explicit
+drive IDs, pagination, folder paths, and errors. These run in normal unit-test CI:
+
+```sh
+hiveup test microsoft-excel
+```
+
+Live tests use the actual SDK context and the environment variables documented
+in root `.env.example`. Install this integration's pinned requirements plus
+`requirements-test.txt` in a Python 3.13 environment. For existing-file read-only
+checks, set `MICROSOFT_EXCEL_ACCESS_TOKEN`, `MICROSOFT_EXCEL_TEST_WORKBOOK_ID` and,
+for SharePoint, `MICROSOFT_EXCEL_TEST_DRIVE_ID`. Then run:
+
+```sh
+python -m pytest microsoft-excel/tests/test_microsoft_excel_integration.py -m 'integration and not destructive'
+```
+
+To exercise all 18 actions against disposable workbooks, use a dedicated test
+account and set `MICROSOFT_EXCEL_TEST_DRIVE_ID` to its SharePoint test library:
+
+```sh
+python -m pytest microsoft-excel/tests/test_microsoft_excel_integration.py -m 'integration and destructive'
+```
+
+This runs default OneDrive, explicit OneDrive and explicit SharePoint modes. Each
+creates a uniquely named folder with two XLSX fixtures, verifies pagination and
+written values, and deletes its own files/folder in cleanup. Missing credentials
+or fixture IDs are reported as skips. Live writes are excluded from normal CI.
