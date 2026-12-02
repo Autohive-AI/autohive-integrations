@@ -417,7 +417,7 @@ async def test_empty_company_fails_clearly(mock_context):
 @pytest.mark.parametrize(
     "action,inputs,path",
     [
-        ("list_products", {"search": "a/b ? cafÃƒÂ© + & = # Ã©â€ºÂª", "include_obsolete": False}, "/Products/1"),
+        ("list_products", {"search": "a/b ? café + & = # 雪", "include_obsolete": False}, "/Products/1"),
         ("list_sales_orders", {"custom_order_status": "Awaiting Assem", "page_size": 5}, "/SalesOrders/1"),
         ("list_stock_on_hand", {"warehouse_name": "Example Warehouse", "page_size": 5}, "/StockOnHand/1"),
     ],

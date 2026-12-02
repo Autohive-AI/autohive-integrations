@@ -197,7 +197,7 @@ No real account writes are performed by the test suite. Before deployment, manua
 - [Pagination](https://apidocs.unleashedsoftware.com/Pagination)
 - [Connected-account SDK conventions](https://github.com/autohive-ai/integrations-sdk/blob/release/2.1.0/docs/manual/connected_account.md)
 
-`icon.png` is the current official Unleashed red cube favicon, fitted on a 512Ãƒâ€”512 white canvas. Source: `https://www.unleashedsoftware.com/media/42vklhrx/unleashed-software-favicon-cube-180x180.png`. It is a provider brand asset, not an original Autohive logo.
+`icon.png` is the current official Unleashed red cube favicon, fitted on a 512×512 white canvas. Source: `https://www.unleashedsoftware.com/media/42vklhrx/unleashed-software-favicon-cube-180x180.png`. It is a provider brand asset, not an original Autohive logo.
 
 ## v2.1.4 regression changes
 
