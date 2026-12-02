@@ -245,7 +245,7 @@ Each of these works against a real server when only one layer is in place. Every
 
 ## Requirements
 
-- `autohive-integrations-sdk~=2.0.1`
+- `autohive-integrations-sdk~=2.1.0`
 - `sqlglot`: SQL tokenizer and parser used by the static checks. Pinned to an exact version because the checks depend on its parsing; run the bypass tests before upgrading it. The package also contains sqlglot's optional SQL executor, which runs generated code with `eval()` (`dependencies/sqlglot/executor/context.py`). Code scanners flag that line. The integration never imports `sqlglot.executor`, and a unit test fails if anything starts loading it.
 - `psycopg[binary]`: PostgreSQL driver (bundles libpq)
 - `PyMySQL[rsa]`: MySQL and MariaDB driver, including RSA authentication for servers without TLS

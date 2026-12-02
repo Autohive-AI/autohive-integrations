@@ -1,4 +1,4 @@
-autohive-integrations-sdk~=2.0.1
+autohive-integrations-sdk~=2.1.0
 # Exact pin: the SQL safety checks depend on this parser version. Re-run the bypass tests before upgrading.
 sqlglot==30.25.0
 psycopg[binary]~=3.3.6
