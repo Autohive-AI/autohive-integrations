@@ -522,6 +522,58 @@ async def test_execute_insert_update_delete(db):
     assert check["rows"] == [{"amount": "11.50"}]
 
 
+async def test_returned_rows_over_the_cap_are_streamed_counted_and_committed(db, monkeypatch):
+    database_type, connection_string, context = db
+    if database_type == "mysql":
+        version = db_engines.run_query(database_type, connection_string, "SELECT VERSION() AS v", None, 1, 30)
+        if "mariadb" not in version["rows"][0]["v"].lower():
+            pytest.skip("MySQL has no RETURNING clause")
+    sql = {
+        "sqlserver": "INSERT INTO autohive_sqldb_test (id, name) OUTPUT inserted.id, REPLICATE('x', 100) AS payload "
+        "SELECT TOP (2000) 9 + ROW_NUMBER() OVER (ORDER BY a.object_id, b.object_id), 'bulk' "
+        "FROM sys.all_objects a CROSS JOIN sys.all_objects b",
+        "postgresql": "INSERT INTO autohive_sqldb_test (id, name) SELECT g, 'bulk' FROM generate_series(10, 2009) AS g "
+        "RETURNING id, repeat('x', 100) AS payload",
+        "mysql": "INSERT INTO autohive_sqldb_test (id, name) SELECT seq, 'bulk' FROM seq_10_to_2009 "
+        "RETURNING id, REPEAT('x', 100) AS payload",
+    }[database_type]
+
+    # Observe the real drivers: libpq must deliver one row per result, and PyMySQL
+    # must never read the whole result set into memory during execute().
+    rows_per_result = []
+    stream = psycopg.Cursor.stream
+
+    def observed_stream(cursor, *args, **kwargs):
+        for row in stream(cursor, *args, **kwargs):
+            rows_per_result.append(cursor.pgresult.ntuples)
+            yield row
+
+    buffered_reads = 0
+    read_all_rows = pymysql.connections.MySQLResult._read_rowdata_packet
+
+    def observed_read_all_rows(result, *args, **kwargs):
+        nonlocal buffered_reads
+        buffered_reads += 1
+        return read_all_rows(result, *args, **kwargs)
+
+    monkeypatch.setattr(psycopg.Cursor, "stream", observed_stream)
+    monkeypatch.setattr(pymysql.connections.MySQLResult, "_read_rowdata_packet", observed_read_all_rows)
+    result = await sql_database.execute_action("execute", {"sql": sql}, context)
+    monkeypatch.undo()
+
+    assert result.type == ResultType.ACTION, result.result
+    data = result.result.data
+    assert data["rows_affected"] == 2000
+    assert len(data["returned_rows"]) == db_engines.MAX_RETURNED_ROWS
+    assert data["returned_rows"][0]["payload"] == "x" * 100
+    assert data["returned_rows_truncated"] is True
+    assert _count(database_type, connection_string) == 2003
+    if database_type == "postgresql":
+        assert rows_per_result == [1] * 2000
+    if database_type == "mysql":
+        assert buffered_reads == 0
+
+
 async def test_negative_parameter_after_minus_keeps_the_where_clause(db):
     database_type, connection_string, context = db
     # SQL Server's driver copies values into the SQL text; x-%s with -1 must not become x--1 (a comment).

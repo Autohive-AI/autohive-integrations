@@ -20,7 +20,7 @@ import re
 import ssl
 import tempfile
 import threading
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 import certifi
@@ -283,9 +283,18 @@ def run_write(
     parameters: Optional[Sequence[Any]],
     timeout_seconds: int,
     ca_file: Optional[str] = None,
+    returns_rows: bool = False,
 ) -> Dict[str, Any]:
-    """Run one write statement in a transaction and commit it."""
-    runner = {POSTGRESQL: _postgres_write, MYSQL: _mysql_write, SQLSERVER: _sqlserver_write}[engine]
+    """Run one write statement in a transaction and commit it.
+
+    ``returns_rows`` says whether the statement has a RETURNING clause. Only
+    PostgreSQL needs to know in advance; the other drivers find out as they read.
+    """
+    runner = {
+        POSTGRESQL: functools.partial(_postgres_write, returns_rows=returns_rows),
+        MYSQL: _mysql_write,
+        SQLSERVER: _sqlserver_write,
+    }[engine]
     with _FREETDS_LOCK if engine == SQLSERVER else contextlib.nullcontext():
         rows_affected, returned = runner(connection_string, sql, parameters, timeout_seconds, ca_file)
     return {
@@ -467,17 +476,22 @@ def _postgres_query(connection_string, sql, parameters, max_rows, timeout_second
         conn.close()  # never committed: the read-only transaction is discarded
 
 
-def _postgres_write(connection_string, sql, parameters, timeout_seconds, ca_file):
+def _postgres_write(connection_string, sql, parameters, timeout_seconds, ca_file, returns_rows):
     conn = _postgres_connect(connection_string, ca_file)
     try:
         cursor = conn.cursor()
         _postgres_session(cursor, timeout_seconds)
-        # Pipeline mode always uses the extended protocol, so the server refuses
-        # multi-statement text for writes too.
-        with conn.pipeline():
-            cursor.execute(sql, parameters)
-        returned = _collect_returned(cursor)
-        rows_affected = cursor.rowcount
+        # Both paths use the extended protocol, so the server refuses multi-statement text.
+        if returns_rows:
+            # execute() would buffer the whole RETURNING result in libpq before the
+            # row and size caps apply; stream() receives one row at a time. stream()
+            # drops the command tag, but RETURNING gives one row per affected row.
+            returned, rows_affected = _collect_returned(cursor.stream(sql, parameters), lambda: _column_names(cursor))
+        else:
+            with conn.pipeline():
+                cursor.execute(sql, parameters)
+            returned, _ = _collect_returned(_result_rows(cursor), lambda: _column_names(cursor))
+            rows_affected = cursor.rowcount
         _commit(conn, lambda error: conn.broken)
     finally:
         conn.close()
@@ -648,14 +662,16 @@ def _mysql_query(connection_string, sql, parameters, max_rows, timeout_seconds, 
 
 
 def _mysql_write(connection_string, sql, parameters, timeout_seconds, ca_file):
-    conn = _mysql_connect(connection_string, timeout_seconds, pymysql.cursors.Cursor, ca_file)
+    # SSCursor streams MariaDB's RETURNING rows instead of buffering them all in execute().
+    conn = _mysql_connect(connection_string, timeout_seconds, pymysql.cursors.SSCursor, ca_file)
     try:
         with _mysql_cancel_on_timeout(conn, connection_string, ca_file, timeout_seconds):
             cursor = conn.cursor()
             _mysql_session(conn, cursor, timeout_seconds)
             cursor.execute(sql, parameters)
-            returned = _collect_returned(cursor)
-            rows_affected = cursor.rowcount
+            returned, rows_read = _collect_returned(_result_rows(cursor), lambda: _column_names(cursor))
+            # A streamed result has no row count, but RETURNING gives one row per affected row.
+            rows_affected = rows_read if cursor.description is not None else cursor.rowcount
         # Outside the timeout handler: once COMMIT is sent, KILL QUERY cannot undo it.
         _commit(conn, _mysql_connection_lost)
     finally:
@@ -838,7 +854,8 @@ def _sqlserver_write(connection_string, sql, parameters, timeout_seconds, ca_fil
     try:
         cursor = conn.cursor()
         cursor.execute(*_sqlserver_parameters(sql, parameters))
-        returned = _collect_returned(cursor)
+        # pymssql reads OUTPUT rows from the server as they are fetched.
+        returned, _ = _collect_returned(_result_rows(cursor), lambda: _column_names(cursor))
         rows_affected = cursor.rowcount
         _commit(conn, _sqlserver_connection_lost)
     finally:
@@ -884,16 +901,31 @@ def _collect(rows: Iterable[Sequence[Any]], column_names: Callable[[], List[str]
     }
 
 
-def _collect_returned(cursor: Any) -> Dict[str, Any]:
-    """Collect rows from a RETURNING or OUTPUT clause, then read any that were left over."""
-    if cursor.description is None:
-        return _collect([], list, MAX_RETURNED_ROWS)
-    returned = _collect(iter(cursor.fetchone, None), lambda: _column_names(cursor), MAX_RETURNED_ROWS)
-    # Read past rows over the cap one at a time, without keeping them, because
-    # SQL Server cannot commit while results are pending.
-    for _ in iter(cursor.fetchone, None):
+def _result_rows(cursor: Any) -> Iterator[Sequence[Any]]:
+    """Fetch a write's RETURNING or OUTPUT rows one at a time; none if it has no result set."""
+    return iter(cursor.fetchone, None) if cursor.description is not None else iter(())
+
+
+def _collect_returned(
+    rows: Iterable[Sequence[Any]], column_names: Callable[[], List[str]]
+) -> Tuple[Dict[str, Any], int]:
+    """Collect rows from a RETURNING or OUTPUT clause and return them with the number of rows read."""
+    read = 0
+
+    def counted() -> Iterator[Sequence[Any]]:
+        nonlocal read
+        for row in rows:
+            read += 1
+            yield row
+
+    remaining = counted()
+    returned = _collect(remaining, column_names, MAX_RETURNED_ROWS)
+    # Read past rows over the cap one at a time, without keeping them: SQL Server
+    # cannot commit while results are pending, and leaving a PostgreSQL stream
+    # early cancels the statement.
+    for _ in remaining:
         pass
-    return returned
+    return returned, read
 
 
 def _unique_column_names(names: List[str]) -> List[str]:

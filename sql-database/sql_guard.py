@@ -11,7 +11,7 @@ The checks fail closed: anything that cannot be tokenized or parsed is rejected.
 import re
 import unicodedata
 from collections import Counter
-from typing import Any, List, Optional, Sequence
+from typing import Any, List, NamedTuple, Optional, Sequence
 
 import sqlglot
 from sqlglot import exp
@@ -164,6 +164,11 @@ class SqlRejectedError(ValueError):
     """Raised when SQL is refused before it is sent to the database."""
 
 
+class WriteStatement(NamedTuple):
+    statement_type: str  # e.g. "UPDATE"
+    returns_rows: bool  # has a top-level RETURNING (or T-SQL OUTPUT) clause
+
+
 def check_read_only_query(sql: str, dialect: str, parameters: Optional[Sequence[Any]] = None) -> None:
     """Raise SqlRejectedError unless ``sql`` is a single statement that only reads data."""
     statement = _parse_single_statement(sql, dialect, parameters, read_only=True)
@@ -180,10 +185,10 @@ def check_write_statement(
     dialect: str,
     parameters: Optional[Sequence[Any]] = None,
     allow_all_rows: bool = False,
-) -> str:
+) -> WriteStatement:
     """Raise SqlRejectedError unless ``sql`` is a single INSERT, UPDATE, DELETE or MERGE.
 
-    Returns the statement type, e.g. ``"UPDATE"``.
+    Returns the statement type and whether the statement returns rows.
     """
     statement = _parse_single_statement(sql, dialect, parameters, read_only=False)
     if not isinstance(statement, _WRITE_ROOTS):
@@ -199,7 +204,9 @@ def check_write_statement(
                     f"{_statement_kind(node)} without a WHERE clause would affect every row. "
                     "Add a WHERE clause, or set allow_all_rows to true if that is intended."
                 )
-    return _statement_kind(statement)
+    # Only the top-level clause sends rows to the client; a RETURNING inside a
+    # data-modifying CTE feeds the outer statement.
+    return WriteStatement(_statement_kind(statement), statement.args.get("returning") is not None)
 
 
 def split_placeholders(sql: str) -> List[str]:

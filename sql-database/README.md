@@ -173,7 +173,7 @@ Output:
 
 `rows_affected` counts the rows the statement matched, on every database: an `UPDATE` that matches a row counts it even when the new values equal the old ones.
 
-`returned_rows` is filled when the statement uses `RETURNING` (PostgreSQL) or `OUTPUT` (SQL Server). On MariaDB 11, `RETURNING` is available for `INSERT` and `DELETE`, but not `UPDATE`; support depends on the server version and statement. MySQL does not support `RETURNING`. At most 1000 returned rows and about 4 MB are included; `returned_rows_truncated` is `true` when more were produced or a long value was cut. Schema changes (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), stored procedure calls, `REPLACE`, transaction control and multiple statements are rejected. An `UPDATE` or `DELETE` without a `WHERE` clause is rejected unless `allow_all_rows` is true. This guards against accidents and is not a security control.
+`returned_rows` is filled when the statement uses `RETURNING` (PostgreSQL) or `OUTPUT` (SQL Server). On MariaDB 11, `RETURNING` is available for `INSERT` and `DELETE`, but not `UPDATE`; support depends on the server version and statement. MySQL does not support `RETURNING`. At most 1000 returned rows and about 4 MB are included; `returned_rows_truncated` is `true` when more were produced or a long value was cut. Returned rows are read from the server one at a time, and rows past the cap are read and discarded so the statement can finish and commit. On PostgreSQL, a `RETURNING` clause that returns no rows gives an empty `columns` list. Schema changes (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), stored procedure calls, `REPLACE`, transaction control and multiple statements are rejected. An `UPDATE` or `DELETE` without a `WHERE` clause is rejected unless `allow_all_rows` is true. This guards against accidents and is not a security control.
 
 ### Parameters
 
@@ -209,7 +209,7 @@ The SQL is tokenized and parsed with [sqlglot](https://github.com/tobymao/sqlglo
 
 | Database | What happens |
 |----------|--------------|
-| PostgreSQL | `BEGIN READ ONLY`, never committed. Queries run through the extended protocol, so the server refuses multi-statement text. Writes use pipeline mode, which also uses the extended protocol. |
+| PostgreSQL | `BEGIN READ ONLY`, never committed. Queries run through the extended protocol, so the server refuses multi-statement text. Writes also use the extended protocol: `stream()` when the statement has a top-level `RETURNING` clause, otherwise pipeline mode. |
 | MySQL / MariaDB | `SET SESSION TRANSACTION READ ONLY` plus `START TRANSACTION READ ONLY`, never committed. PyMySQL leaves multi-statements off, so the server refuses them. |
 | SQL Server | SQL Server has no read-only transaction. The query runs in a transaction that is never committed, with `IMPLICIT_TRANSACTIONS ON`, and the connection is closed, so writes are rolled back. |
 

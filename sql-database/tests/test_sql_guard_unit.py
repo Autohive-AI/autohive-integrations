@@ -312,7 +312,32 @@ def test_split_placeholders_unescapes_percent():
     ],
 )
 def test_write_statement_allows_dml(dialect, sql, statement_type):
-    assert check_write_statement(sql, dialect) == statement_type
+    assert check_write_statement(sql, dialect).statement_type == statement_type
+
+
+@pytest.mark.parametrize(
+    "dialect,sql,returns_rows",
+    [
+        ("postgres", "INSERT INTO t (a) VALUES (1) RETURNING id", True),
+        ("postgres", "UPDATE t SET a = 1 WHERE id = 1 RETURNING *", True),
+        ("postgres", "DELETE FROM t WHERE id = 1 RETURNING id", True),
+        (
+            "postgres",
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE RETURNING merge_action(), t.id",
+            True,
+        ),
+        ("postgres", "WITH x AS (SELECT 1 AS a) INSERT INTO t SELECT a FROM x RETURNING a", True),
+        ("postgres", "UPDATE t SET a = 1 WHERE id = 1", False),
+        # The inner RETURNING feeds the INSERT; the client receives no rows.
+        ("postgres", "WITH x AS (DELETE FROM a WHERE id = 1 RETURNING *) INSERT INTO b SELECT * FROM x", False),
+        ("mysql", "DELETE FROM t WHERE id = 1 RETURNING id", True),
+        ("mysql", "DELETE FROM t WHERE id = 1", False),
+        ("tsql", "UPDATE dbo.t SET name = 'b' OUTPUT inserted.id WHERE id = 1", True),
+        ("tsql", "DELETE FROM dbo.t WHERE id = 1", False),
+    ],
+)
+def test_write_statement_reports_whether_it_returns_rows(dialect, sql, returns_rows):
+    assert check_write_statement(sql, dialect).returns_rows is returns_rows
 
 
 @pytest.mark.parametrize(
@@ -356,7 +381,7 @@ def test_write_statement_rejects_out_of_scope_sql(dialect, sql, reason):
 def test_write_statement_requires_where_unless_allowed(dialect, sql):
     with pytest.raises(SqlRejectedError, match="without a WHERE clause"):
         check_write_statement(sql, dialect)
-    assert check_write_statement(sql, dialect, allow_all_rows=True) in {"DELETE", "UPDATE", "INSERT"}
+    assert check_write_statement(sql, dialect, allow_all_rows=True).statement_type in {"DELETE", "UPDATE", "INSERT"}
 
 
 def test_guard_never_loads_the_sqlglot_executor():

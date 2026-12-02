@@ -116,7 +116,7 @@ class ExecuteAction(ActionHandler):
                     "This connection is read-only, so the execute action is disabled. To allow writes, "
                     "set Access Mode to read-write in the connection settings."
                 )
-            statement_type = await asyncio.to_thread(
+            statement = await asyncio.to_thread(
                 check_write_statement,
                 sql,
                 SQLGLOT_DIALECTS[connection.engine],
@@ -132,7 +132,8 @@ class ExecuteAction(ActionHandler):
                 parameters,
                 inputs.get("timeout_seconds", DEFAULT_TIMEOUT_SECONDS),
                 connection.ca_file,
+                statement.returns_rows,
             )
-            return {"statement_type": statement_type, **data}
+            return {"statement_type": statement.statement_type, **data}
 
         return await _run(context, "Statement rejected", work)

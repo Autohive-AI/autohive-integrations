@@ -195,7 +195,17 @@ async def test_execute_runs_write_and_reports_statement_type(mock_context):
 
     assert result.type == ResultType.ACTION
     assert result.result.data == {"statement_type": "UPDATE", **WRITE_RESULT}
-    assert run_write.call_args.args[2:] == ("UPDATE dbo.t SET name = %s WHERE id = %s", ["b", 1], 30, None)
+    assert run_write.call_args.args[2:] == ("UPDATE dbo.t SET name = %s WHERE id = %s", ["b", 1], 30, None, False)
+
+
+async def test_execute_tells_the_engine_when_the_statement_returns_rows(sql_context):
+    context = sql_context("postgresql", POSTGRES, access_mode="read-write")
+    inputs = {"sql": "DELETE FROM t WHERE id = 1 RETURNING id"}
+    with patch("sql_database.run_write", return_value=WRITE_RESULT) as run_write:
+        result = await sql_database.execute_action("execute", inputs, context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data["statement_type"] == "DELETE"
+    assert run_write.call_args.args[-1] is True
 
 
 @pytest.mark.parametrize("access_mode", [None, "", "read-only", "Read Only", "READ_ONLY"])

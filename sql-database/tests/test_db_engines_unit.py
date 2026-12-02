@@ -429,21 +429,36 @@ def test_postgres_dates_python_cannot_hold_fall_back_to_text():
 def test_postgres_write_uses_the_extended_protocol_and_commits():
     conn = MagicMock()
     cursor = conn.cursor.return_value
-    cursor.description = [("id",)]
-    cursor.fetchone.side_effect = [(7,), None]
-    cursor.fetchall.return_value = []
-    cursor.rowcount = 1
+    cursor.description = None
+    cursor.rowcount = 3
     with patch.object(db_engines.psycopg, "connect", return_value=conn):
         result = db_engines.run_write(
-            "postgresql", "postgresql://u:p@h/db", "INSERT INTO t (a) VALUES (%s) RETURNING id", [1], 30
+            "postgresql", "postgresql://u:p@h/db", "UPDATE t SET a = %s WHERE b > 0", [1], 30, returns_rows=False
         )
     conn.pipeline.assert_called_once()
-    assert cursor.execute.call_args.args == ("INSERT INTO t (a) VALUES (%s) RETURNING id", [1])
+    assert cursor.execute.call_args.args == ("UPDATE t SET a = %s WHERE b > 0", [1])
+    cursor.stream.assert_not_called()
+    conn.commit.assert_called_once()
+    assert result == {"rows_affected": 3, "columns": [], "returned_rows": [], "returned_rows_truncated": False}
+
+
+def test_postgres_write_streams_returning_rows_and_commits():
+    conn = MagicMock()
+    cursor = conn.cursor.return_value
+    cursor.description = [("id",)]
+    cursor.stream.return_value = iter([(7,), (8,)])
+    with patch.object(db_engines.psycopg, "connect", return_value=conn):
+        result = db_engines.run_write(
+            "postgresql", "postgresql://u:p@h/db", "INSERT INTO t (a) VALUES (%s) RETURNING id", [1], 30, None, True
+        )
+    cursor.stream.assert_called_once_with("INSERT INTO t (a) VALUES (%s) RETURNING id", [1])
+    conn.pipeline.assert_not_called()
+    assert cursor.execute.call_count == 1  # only the session settings
     conn.commit.assert_called_once()
     assert result == {
-        "rows_affected": 1,
+        "rows_affected": 2,
         "columns": ["id"],
-        "returned_rows": [{"id": 7}],
+        "returned_rows": [{"id": 7}, {"id": 8}],
         "returned_rows_truncated": False,
     }
 
@@ -609,19 +624,61 @@ def test_sqlserver_queries_and_writes_do_not_overlap_in_one_process():
         assert write.result(timeout=5)["rows_affected"] == 1
 
 
-def test_write_returned_rows_are_capped():
+def test_postgres_returned_rows_are_capped_but_all_are_read_before_commit():
+    conn = MagicMock()
+    cursor = conn.cursor.return_value
+    cursor.description = [("id",)]
+    rows = iter([(i,) for i in range(1500)])
+    cursor.stream.return_value = rows
+    with patch.object(db_engines.psycopg, "connect", return_value=conn):
+        result = db_engines.run_write(
+            "postgresql", "postgresql://u:p@h/db", "DELETE FROM t WHERE a > 0 RETURNING id", None, 30, None, True
+        )
+    assert len(result["returned_rows"]) == 1000
+    assert result["returned_rows_truncated"] is True
+    assert result["rows_affected"] == 1500
+    assert next(rows, None) is None  # leaving the stream early would cancel the statement
+    conn.commit.assert_called_once()
+
+
+def test_mysql_write_streams_returning_rows_and_counts_them():
+    conn, cursor = _mysql_conn()
+    cursor.fetchone.side_effect = [("STRICT_TRANS_TABLES",)] + [(i,) for i in range(1001)] + [None]
+    cursor.description = [("id",)]
+    cursor.rowcount = 18446744073709551615  # PyMySQL's "unknown" for a streamed result
+    with patch.object(db_engines.pymysql, "connect", return_value=conn) as connect:
+        result = db_engines.run_write("mysql", "mariadb://u:p@h/db", "DELETE FROM t WHERE a > 0 RETURNING id", None, 30)
+    assert connect.call_args.kwargs["cursorclass"] is pymysql.cursors.SSCursor
+    assert len(result["returned_rows"]) == 1000
+    assert result["returned_rows_truncated"] is True
+    assert result["rows_affected"] == 1001
+    cursor.fetchall.assert_called_once()  # only the session's sql_mode lookup
+    conn.commit.assert_called_once()
+
+
+def test_mysql_write_without_returning_reports_the_server_row_count():
+    conn, cursor = _mysql_conn()
+    cursor.fetchone.return_value = ("STRICT_TRANS_TABLES",)
+    cursor.description = None
+    cursor.rowcount = 4
+    with patch.object(db_engines.pymysql, "connect", return_value=conn):
+        result = db_engines.run_write("mysql", "mysql://u:p@h/db", "UPDATE t SET a = 1 WHERE b > 0", None, 30)
+    assert result == {"rows_affected": 4, "columns": [], "returned_rows": [], "returned_rows_truncated": False}
+    conn.commit.assert_called_once()
+
+
+def test_sqlserver_output_rows_are_capped_and_read_one_at_a_time():
     conn = MagicMock()
     cursor = conn.cursor.return_value
     cursor.description = [("id",)]
     cursor.fetchone.side_effect = [(i,) for i in range(1001)] + [None]
     cursor.rowcount = 1001
-    with patch.object(db_engines.psycopg, "connect", return_value=conn):
-        result = db_engines.run_write(
-            "postgresql", "postgresql://u:p@h/db", "DELETE FROM t WHERE a > 0 RETURNING id", None, 30
-        )
+    with patch.object(db_engines.pymssql, "connect", return_value=conn):
+        result = db_engines.run_write("sqlserver", AZURE_SQL, "DELETE FROM t OUTPUT deleted.id WHERE a > 0", None, 30)
     assert len(result["returned_rows"]) == 1000
     assert result["returned_rows_truncated"] is True
-    assert cursor.fetchone.call_count == 1002  # leftover rows are read, one at a time, before commit
+    assert result["rows_affected"] == 1001
+    assert cursor.fetchone.call_count == 1002  # leftover rows are read before commit
     cursor.fetchall.assert_not_called()
     conn.commit.assert_called_once()
 
