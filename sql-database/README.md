@@ -143,7 +143,7 @@ ORDER BY ordinal_position;
 SELECT tc.constraint_type, kcu.column_name, kcu.constraint_name
 FROM information_schema.table_constraints tc
 JOIN information_schema.key_column_usage kcu
-  ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema
+  ON kcu.constraint_name = tc.constraint_name AND kcu.table_schema = tc.table_schema AND kcu.table_name = tc.table_name
 WHERE tc.table_schema = 'public' AND tc.table_name = 'orders';
 ```
 
