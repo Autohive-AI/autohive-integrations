@@ -471,9 +471,30 @@ def _postgres_query(connection_string, sql, parameters, max_rows, timeout_second
         _postgres_session(cursor, timeout_seconds)
         # stream() always uses the extended protocol, so the server refuses
         # multi-statement text, and rows are read one at a time.
-        return _collect(cursor.stream(sql, parameters), lambda: _column_names(cursor), max_rows)
+        return _collect(
+            cursor.stream(sql, parameters), lambda: _postgres_query_columns(conn, cursor, sql, parameters), max_rows
+        )
     finally:
         conn.close()  # never committed: the read-only transaction is discarded
+
+
+def _postgres_query_columns(conn: Any, cursor: Any, sql: str, parameters: Optional[Sequence[Any]]) -> List[str]:
+    """Return the query's column names, including when it returned no rows.
+
+    stream() sets the description only when a row arrives, so an empty result is
+    described by preparing the statement, which parses it without running it.
+    """
+    if cursor.description is not None:
+        return _column_names(cursor)
+    if parameters is not None:
+        parts = split_placeholders(sql)  # the same %s to $n conversion psycopg makes
+        sql = parts[0] + "".join(f"${number}{part}" for number, part in enumerate(parts[1:], start=1))
+    encoding = conn.info.encoding
+    if conn.pgconn.prepare(b"", sql.encode(encoding)).status != psycopg.pq.ExecStatus.COMMAND_OK:
+        # Without values, PostgreSQL cannot always infer parameter types (e.g. %s IS NULL).
+        return []
+    described = conn.pgconn.describe_prepared(b"")
+    return [(described.fname(number) or b"").decode(encoding) for number in range(described.nfields)]
 
 
 def _postgres_write(connection_string, sql, parameters, timeout_seconds, ca_file, returns_rows):

@@ -418,6 +418,51 @@ def test_postgres_query_uses_read_only_transaction_and_never_commits():
     assert result == _result([{"id": 1, "name": "a"}, {"id": 2, "name": "b"}], ["id", "name"], "max_rows")
 
 
+def _describable(conn, names, status=db_engines.psycopg.pq.ExecStatus.COMMAND_OK):
+    conn.info.encoding = "utf-8"
+    conn.pgconn.prepare.return_value.status = status
+    described = conn.pgconn.describe_prepared.return_value
+    described.nfields = len(names)
+    described.fname.side_effect = [name.encode() for name in names]
+
+
+def test_postgres_empty_query_result_still_reports_its_columns():
+    conn, cursor = _postgres_conn([], [])
+    cursor.description = None  # stream() sets it only when a row arrives
+    _describable(conn, ["id", "label"])
+    sql = "SELECT id, name AS label FROM t WHERE a = %s AND b LIKE '5%%'"
+    with patch.object(db_engines.psycopg, "connect", return_value=conn):
+        result = db_engines.run_query("postgresql", "postgresql://u:p@h/db", sql, [1], 5, 10)
+    # Prepared, not executed, with psycopg's placeholder conversion.
+    conn.pgconn.prepare.assert_called_once_with(b"", b"SELECT id, name AS label FROM t WHERE a = $1 AND b LIKE '5%'")
+    conn.pgconn.describe_prepared.assert_called_once_with(b"")
+    assert result == _result([], ["id", "label"])
+
+
+def test_postgres_empty_query_without_parameters_is_described_as_written():
+    conn, cursor = _postgres_conn([], [])
+    cursor.description = None
+    _describable(conn, ["pct"])
+    with patch.object(db_engines.psycopg, "connect", return_value=conn):
+        result = db_engines.run_query(
+            "postgresql", "postgresql://u:p@h/db", "SELECT '5%' AS pct WHERE false", None, 5, 10
+        )
+    conn.pgconn.prepare.assert_called_once_with(b"", b"SELECT '5%' AS pct WHERE false")
+    assert result["columns"] == ["pct"]
+
+
+def test_postgres_empty_query_columns_are_empty_when_the_statement_cannot_be_described():
+    conn, cursor = _postgres_conn([], [])
+    cursor.description = None
+    _describable(conn, [], status=db_engines.psycopg.pq.ExecStatus.FATAL_ERROR)
+    with patch.object(db_engines.psycopg, "connect", return_value=conn):
+        result = db_engines.run_query(
+            "postgresql", "postgresql://u:p@h/db", "SELECT a FROM t WHERE %s IS NULL", [1], 5, 10
+        )
+    conn.pgconn.describe_prepared.assert_not_called()
+    assert result == _result([], [])
+
+
 def test_postgres_dates_python_cannot_hold_fall_back_to_text():
     loader = db_engines._POSTGRES_LOADERS["timestamp"](db_engines.psycopg.postgres.types["timestamp"].oid)
     assert loader.load(b"infinity") == "infinity"

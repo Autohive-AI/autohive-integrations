@@ -105,6 +105,7 @@ Output:
 - Results are limited to `max_rows` rows and about 4 MB of JSON, which keeps them under AWS Lambda's 6 MB response limit. `truncated` is `true` when there were more rows, and `truncation_reason` says which limit was reached: `max_rows` (raise `max_rows` or add a `WHERE`/`ORDER BY`) or `max_bytes` (select fewer or shorter columns).
 - Text and binary values longer than 65,536 characters are cut to that length, and `values_truncated` is `true`. Select a substring (for example `LEFT(body, 1000)`) when you only need the start of a long value.
 - Unnamed columns (for example SQL Server's `COUNT(*)`) are called `column_N`, and duplicate names get a suffix (`id`, `id_2`).
+- An empty result still lists its `columns`, so `SELECT * FROM orders WHERE 1 = 0` shows a table's columns. On PostgreSQL, an empty result whose parameter types the server cannot infer without values (for example `WHERE %s IS NULL`) has an empty `columns` list.
 
 #### Value formats
 

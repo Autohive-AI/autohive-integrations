@@ -162,6 +162,21 @@ async def test_percent_signs_in_literals_are_kept_without_parameters(db):
     assert read.result.data["rows"] == [{"name": "%discount% %status%"}]
 
 
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        {"sql": "SELECT id, name AS label FROM autohive_sqldb_test WHERE 1 = 0"},
+        {"sql": "SELECT id, name AS label FROM autohive_sqldb_test WHERE id = %s", "parameters": [999]},
+    ],
+)
+async def test_empty_query_results_keep_their_columns(db, inputs):
+    _, _, context = db
+    result = await sql_database.execute_action("query", inputs, context)
+    assert result.type == ResultType.ACTION, result.result
+    assert result.result.data["columns"] == ["id", "label"]
+    assert result.result.data["rows"] == []
+
+
 async def test_query_rejects_parameters_inside_quoted_sql(db):
     _, _, context = db
     result = await sql_database.execute_action(
