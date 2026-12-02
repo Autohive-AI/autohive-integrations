@@ -125,7 +125,8 @@ def test_ca_certificate_is_validated_once_and_rewritten_if_deleted():
 
 def test_sqlserver_parses_azure_portal_string():
     params = db_engines.sqlserver_connect_params(AZURE_SQL)
-    assert params.pop("password") == "test-only"  # a synthetic parser fixture
+    parsed_credential = params.pop("password")
+    assert parsed_credential == "test-only"  # a synthetic parser fixture
     assert params == {
         "server": "contoso.database.windows.net",
         "port": "1433",
