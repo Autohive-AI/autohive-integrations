@@ -743,8 +743,13 @@ async def test_mysql_reports_a_timed_out_statement_it_could_not_cancel(db, sql_c
 
 async def test_cancelled_execute_is_rolled_back(db, monkeypatch):
     database_type, connection_string, context = db
-    slow = {"postgresql": "(SELECT 1 FROM pg_sleep(2)) = 1", "mysql": "SLEEP(2) = 0"}.get(database_type)
-    if slow is None:
+    sql = {
+        "postgresql": (
+            "UPDATE autohive_sqldb_test SET name = 'cancelled' WHERE id = 1 AND (SELECT 1 FROM pg_sleep(2)) = 1"
+        ),
+        "mysql": "UPDATE autohive_sqldb_test SET name = 'cancelled' WHERE id = 1 AND SLEEP(2) = 0",
+    }.get(database_type)
+    if sql is None:
         pytest.skip("needs a server-side sleep; SQL Server's WAITFOR is rejected")
     started, finished = threading.Event(), threading.Event()
     run_write = db_engines.run_write
@@ -757,7 +762,6 @@ async def test_cancelled_execute_is_rolled_back(db, monkeypatch):
             finished.set()
 
     monkeypatch.setattr("sql_database.run_write", tracked_write)
-    sql = f"UPDATE autohive_sqldb_test SET name = 'cancelled' WHERE id = 1 AND {slow}"
     task = asyncio.create_task(sql_database.execute_action("execute", {"sql": sql}, context))
     assert await asyncio.to_thread(started.wait, 10)
     await asyncio.sleep(0.5)  # the statement is running on the server
