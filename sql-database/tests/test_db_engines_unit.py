@@ -566,9 +566,23 @@ def test_sqlserver_unescapes_percent_when_parameters_are_used():
 
 def test_sqlserver_negative_parameter_after_minus_does_not_become_a_comment():
     # pymssql copies values into the SQL text: x-%s with -1 would otherwise be x--1.
-    sql, parameters = db_engines._sqlserver_parameters("UPDATE t SET x = x-%s WHERE id = %s", [-1, 5])
+    sql, parameters = db_engines._sqlserver_execute_args("UPDATE t SET x = x-%s WHERE id = %s", [-1, 5])
     assert sql == "UPDATE t SET x = x- %s WHERE id =  %s"
     assert "--" not in sql % parameters
+
+def test_sqlserver_sql_without_parameters_is_sent_without_a_parameter_argument():
+    # pymssql treats an explicit None as a value: '%discount%' would become 'NULLiscount%'.
+    conn = MagicMock()
+    cursor = conn.cursor.return_value
+    cursor.description = [("note",)]
+    cursor.fetchone.return_value = None
+    with patch.object(db_engines.pymssql, "connect", return_value=conn):
+        db_engines.run_query("sqlserver", AZURE_SQL, "SELECT '%discount%' AS note", None, 1, 5)
+        db_engines.run_write("sqlserver", AZURE_SQL, "UPDATE t SET a = '%status%' WHERE id = 1", None, 5)
+    executed = [c.args for c in cursor.execute.call_args_list]
+    assert ("SELECT '%discount%' AS note",) in executed
+    assert ("UPDATE t SET a = '%status%' WHERE id = 1",) in executed
+
 
 
 def test_sqlserver_certificate_verification_follows_trust_setting():

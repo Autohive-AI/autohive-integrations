@@ -818,13 +818,16 @@ def _sqlserver_connect(connection_string: str, timeout_seconds: int, ca_file: Op
         return pymssql.connect(**params, timeout=timeout_seconds, tds_version="7.4", autocommit=False)
 
 
-def _sqlserver_parameters(sql: str, parameters: Optional[Sequence[Any]]) -> Tuple[str, Optional[tuple]]:
+def _sqlserver_execute_args(sql: str, parameters: Optional[Sequence[Any]]) -> tuple:
+    """Return the arguments for pymssql's cursor.execute()."""
+    # Without parameters the SQL is passed alone: pymssql treats an explicit
+    # None as a parameter value and would then substitute %d or %s in literals.
+    if parameters is None:
+        return (sql,)
     # pymssql has no %% escape, so unescape it here; sql_guard has already
     # rejected SQL whose literal text would contain %s or %d. pymssql copies
     # values into the SQL text, so a space before each one stops a negative
     # number after a minus sign (x-%s with -1) from becoming a -- comment.
-    if parameters is None:
-        return sql, None
     return " %s".join(split_placeholders(sql)), tuple(parameters)
 
 
@@ -843,7 +846,7 @@ def _sqlserver_query(connection_string, sql, parameters, max_rows, timeout_secon
         # is never committed; with implicit transactions on, a write after a stray
         # COMMIT starts a new transaction that is also discarded on close.
         cursor.execute("SET IMPLICIT_TRANSACTIONS ON")
-        cursor.execute(*_sqlserver_parameters(sql, parameters))
+        cursor.execute(*_sqlserver_execute_args(sql, parameters))
         return _collect(cursor, lambda: _column_names(cursor), max_rows)
     finally:
         conn.close()
@@ -853,7 +856,7 @@ def _sqlserver_write(connection_string, sql, parameters, timeout_seconds, ca_fil
     conn = _sqlserver_connect(connection_string, timeout_seconds, ca_file)
     try:
         cursor = conn.cursor()
-        cursor.execute(*_sqlserver_parameters(sql, parameters))
+        cursor.execute(*_sqlserver_execute_args(sql, parameters))
         # pymssql reads OUTPUT rows from the server as they are fetched.
         returned, _ = _collect_returned(_result_rows(cursor), lambda: _column_names(cursor))
         rows_affected = cursor.rowcount
