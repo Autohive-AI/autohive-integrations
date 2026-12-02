@@ -116,6 +116,11 @@ key is then encoded for the Authorization header.
 
 ## Validation
 
+The runtime requires Python 3.13+ and `aiohttp>=3.14.5,<4`. The explicit
+`aiohttp` constraint prevents deployment packages from selecting legacy versions
+with syntax that Python 3.13 cannot import. Rebuild and redeploy the package
+after changing runtime dependencies.
+
 Install HiveUp with Python 3.13+ using the
 [Tooling local-build installation instructions](https://github.com/Autohive-AI/autohive-integrations-tooling#install-hiveup-from-a-local-build).
 Run these commands from the repository root. HiveUp uses isolated environments
