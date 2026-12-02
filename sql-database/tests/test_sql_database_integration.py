@@ -10,9 +10,11 @@ point them at disposable databases. tests/docker-compose.yml starts one of each:
 Each engine is skipped unless its SQL_DATABASE_TEST_* variable is set (see .env.example).
 """
 
+import asyncio
 import contextlib
 import json
 import os
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -737,6 +739,37 @@ async def test_mysql_reports_a_timed_out_statement_it_could_not_cancel(db, sql_c
         assert check["rows"] == [{"name": "alpha"}]  # the statement ran on but was never committed
     finally:
         _admin(database_type, connection_string, [f"DROP USER IF EXISTS {user}"])
+
+
+async def test_cancelled_execute_is_rolled_back(db, monkeypatch):
+    database_type, connection_string, context = db
+    slow = {"postgresql": "(SELECT 1 FROM pg_sleep(2)) = 1", "mysql": "SLEEP(2) = 0"}.get(database_type)
+    if slow is None:
+        pytest.skip("needs a server-side sleep; SQL Server's WAITFOR is rejected")
+    started, finished = threading.Event(), threading.Event()
+    run_write = db_engines.run_write
+
+    def tracked_write(*args):
+        started.set()
+        try:
+            return run_write(*args)
+        finally:
+            finished.set()
+
+    monkeypatch.setattr("sql_database.run_write", tracked_write)
+    sql = f"UPDATE autohive_sqldb_test SET name = 'cancelled' WHERE id = 1 AND {slow}"
+    task = asyncio.create_task(sql_database.execute_action("execute", {"sql": sql}, context))
+    assert await asyncio.to_thread(started.wait, 10)
+    await asyncio.sleep(0.5)  # the statement is running on the server
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    # The database thread finishes the statement, then rolls back instead of committing.
+    assert await asyncio.to_thread(finished.wait, 15)
+    check = db_engines.run_query(
+        database_type, connection_string, "SELECT name FROM autohive_sqldb_test WHERE id = 1", None, 1, 30
+    )
+    assert check["rows"] == [{"name": "alpha"}]
 
 
 async def test_execute_requires_where_clause(db):

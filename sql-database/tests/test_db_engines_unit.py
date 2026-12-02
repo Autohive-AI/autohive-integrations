@@ -789,6 +789,30 @@ def test_commit_rejected_by_the_server_is_reported_as_is():
             db_engines.run_write("postgresql", "postgresql://u:p@h/db", "DELETE FROM t WHERE id = 1", None, 30)
 
 
+@pytest.mark.parametrize(
+    "engine,connection_string,driver",
+    [
+        ("postgresql", "postgresql://u:p@h/db", db_engines.psycopg),
+        ("mysql", "mysql://u:p@h/db", db_engines.pymysql),
+        ("sqlserver", AZURE_SQL, db_engines.pymssql),
+    ],
+)
+def test_cancelled_write_is_rolled_back_instead_of_committed(engine, connection_string, driver):
+    conn = MagicMock()
+    cursor = conn.cursor.return_value
+    cursor.description = None
+    cursor.fetchone.return_value = ("STRICT_TRANS_TABLES",)  # the MySQL session's sql_mode lookup
+    cancelled = Event()
+    cancelled.set()
+    with patch.object(driver, "connect", return_value=conn):
+        with pytest.raises(db_engines.WriteCancelledError, match="rolled back"):
+            db_engines.run_write(
+                engine, connection_string, "DELETE FROM t WHERE id = 1", None, 30, None, False, cancelled
+            )
+    conn.commit.assert_not_called()
+    conn.close.assert_called_once()
+
+
 def test_write_is_not_committed_when_the_statement_fails():
     conn, cursor = _mysql_conn()
     cursor.execute.side_effect = [None] * 4 + [pymysql.err.IntegrityError(1062, "Duplicate entry")]

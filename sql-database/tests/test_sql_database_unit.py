@@ -1,3 +1,4 @@
+import asyncio
 import re
 import threading
 from unittest.mock import patch
@@ -195,7 +196,8 @@ async def test_execute_runs_write_and_reports_statement_type(mock_context):
 
     assert result.type == ResultType.ACTION
     assert result.result.data == {"statement_type": "UPDATE", **WRITE_RESULT}
-    assert run_write.call_args.args[2:] == ("UPDATE dbo.t SET name = %s WHERE id = %s", ["b", 1], 30, None, False)
+    assert run_write.call_args.args[2:7] == ("UPDATE dbo.t SET name = %s WHERE id = %s", ["b", 1], 30, None, False)
+    assert isinstance(run_write.call_args.args[7], threading.Event)
 
 
 async def test_execute_tells_the_engine_when_the_statement_returns_rows(sql_context):
@@ -205,7 +207,32 @@ async def test_execute_tells_the_engine_when_the_statement_returns_rows(sql_cont
         result = await sql_database.execute_action("execute", inputs, context)
     assert result.type == ResultType.ACTION
     assert result.result.data["statement_type"] == "DELETE"
-    assert run_write.call_args.args[-1] is True
+    assert run_write.call_args.args[6] is True
+
+
+async def test_cancelled_execute_tells_the_database_thread_to_roll_back(mock_context):
+    started, release = threading.Event(), threading.Event()
+    seen = {}
+
+    def slow_write(*args):
+        seen["cancelled"] = args[7]
+        started.set()
+        release.wait(5)
+        return WRITE_RESULT
+
+    with patch("sql_database.run_write", side_effect=slow_write):
+        task = asyncio.create_task(
+            sql_database.execute_action("execute", {"sql": "DELETE FROM dbo.t WHERE id = 1"}, mock_context)
+        )
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            assert not seen["cancelled"].is_set()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert seen["cancelled"].is_set()  # checked by the thread before it commits
+        finally:
+            release.set()
 
 
 @pytest.mark.parametrize("access_mode", [None, "", "read-only", "Read Only", "READ_ONLY"])

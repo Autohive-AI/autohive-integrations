@@ -174,6 +174,8 @@ Output:
 
 `rows_affected` counts the rows the statement matched, on every database: an `UPDATE` that matches a row counts it even when the new values equal the old ones.
 
+If the action is cancelled while the statement runs, the change is rolled back, unless `COMMIT` had already been sent.
+
 `returned_rows` is filled when the statement uses `RETURNING` (PostgreSQL) or `OUTPUT` (SQL Server). On MariaDB 11, `RETURNING` is available for `INSERT` and `DELETE`, but not `UPDATE`; support depends on the server version and statement. MySQL does not support `RETURNING`. At most 1000 returned rows and about 4 MB are included; `returned_rows_truncated` is `true` when more were produced or a long value was cut. Returned rows are read from the server one at a time, and rows past the cap are read and discarded so the statement can finish and commit. On PostgreSQL, a `RETURNING` clause that returns no rows gives an empty `columns` list. Schema changes (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), stored procedure calls, `REPLACE`, transaction control and multiple statements are rejected. An `UPDATE` or `DELETE` without a `WHERE` clause is rejected unless `allow_all_rows` is true. This guards against accidents and is not a security control.
 
 ### Parameters

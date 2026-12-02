@@ -78,6 +78,10 @@ class CommitOutcomeUnknownError(Exception):
     """Raised when the connection failed during COMMIT, so the change may or may not have been saved."""
 
 
+class WriteCancelledError(Exception):
+    """Raised instead of committing when the execute action was cancelled while its statement ran."""
+
+
 DATABASE_ERRORS = (
     psycopg.Error,
     pymysql.err.MySQLError,
@@ -284,11 +288,13 @@ def run_write(
     timeout_seconds: int,
     ca_file: Optional[str] = None,
     returns_rows: bool = False,
+    cancelled: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
     """Run one write statement in a transaction and commit it.
 
     ``returns_rows`` says whether the statement has a RETURNING clause. Only
     PostgreSQL needs to know in advance; the other drivers find out as they read.
+    When ``cancelled`` is set before the commit, the change is rolled back instead.
     """
     runner = {
         POSTGRESQL: functools.partial(_postgres_write, returns_rows=returns_rows),
@@ -296,7 +302,7 @@ def run_write(
         SQLSERVER: _sqlserver_write,
     }[engine]
     with _FREETDS_LOCK if engine == SQLSERVER else contextlib.nullcontext():
-        rows_affected, returned = runner(connection_string, sql, parameters, timeout_seconds, ca_file)
+        rows_affected, returned = runner(connection_string, sql, parameters, timeout_seconds, ca_file, cancelled)
     return {
         "rows_affected": rows_affected,
         "columns": returned["columns"],
@@ -365,8 +371,12 @@ def _connect_timeout(seconds: int) -> int:
     return CONNECT_TIMEOUT_SECONDS if seconds <= 0 else min(seconds, CONNECT_TIMEOUT_SECONDS)
 
 
-def _commit(conn: Any, connection_lost: Callable[[Exception], bool]) -> None:
+def _commit(conn: Any, connection_lost: Callable[[Exception], bool], cancelled: Optional[threading.Event]) -> None:
     """Commit, reporting a lost connection as an unknown outcome rather than a failure."""
+    # A cancelled action stops waiting for this thread, which keeps running. If the
+    # cancellation arrives before COMMIT, closing the connection rolls the change back.
+    if cancelled is not None and cancelled.is_set():
+        raise WriteCancelledError("the action was cancelled before the change was committed, so it was rolled back")
     try:
         conn.commit()
     except Exception as error:
@@ -497,7 +507,7 @@ def _postgres_query_columns(conn: Any, cursor: Any, sql: str, parameters: Option
     return [(described.fname(number) or b"").decode(encoding) for number in range(described.nfields)]
 
 
-def _postgres_write(connection_string, sql, parameters, timeout_seconds, ca_file, returns_rows):
+def _postgres_write(connection_string, sql, parameters, timeout_seconds, ca_file, cancelled, returns_rows):
     conn = _postgres_connect(connection_string, ca_file)
     try:
         cursor = conn.cursor()
@@ -513,7 +523,7 @@ def _postgres_write(connection_string, sql, parameters, timeout_seconds, ca_file
                 cursor.execute(sql, parameters)
             returned, _ = _collect_returned(_result_rows(cursor), lambda: _column_names(cursor))
             rows_affected = cursor.rowcount
-        _commit(conn, lambda error: conn.broken)
+        _commit(conn, lambda error: conn.broken, cancelled)
     finally:
         conn.close()
     return rows_affected, returned
@@ -689,7 +699,7 @@ def _mysql_query(connection_string, sql, parameters, max_rows, timeout_seconds, 
             cursor.close()
 
 
-def _mysql_write(connection_string, sql, parameters, timeout_seconds, ca_file):
+def _mysql_write(connection_string, sql, parameters, timeout_seconds, ca_file, cancelled):
     # SSCursor streams MariaDB's RETURNING rows instead of buffering them all in execute().
     conn = _mysql_connect(connection_string, timeout_seconds, pymysql.cursors.SSCursor, ca_file)
     try:
@@ -701,7 +711,7 @@ def _mysql_write(connection_string, sql, parameters, timeout_seconds, ca_file):
             # A streamed result has no row count, but RETURNING gives one row per affected row.
             rows_affected = rows_read if cursor.description is not None else cursor.rowcount
         # Outside the timeout handler: once COMMIT is sent, KILL QUERY cannot undo it.
-        _commit(conn, _mysql_connection_lost)
+        _commit(conn, _mysql_connection_lost, cancelled)
     finally:
         conn.close()
     return rows_affected, returned
@@ -880,7 +890,7 @@ def _sqlserver_query(connection_string, sql, parameters, max_rows, timeout_secon
         conn.close()
 
 
-def _sqlserver_write(connection_string, sql, parameters, timeout_seconds, ca_file):
+def _sqlserver_write(connection_string, sql, parameters, timeout_seconds, ca_file, cancelled):
     conn = _sqlserver_connect(connection_string, timeout_seconds, ca_file)
     try:
         cursor = conn.cursor()
@@ -888,7 +898,7 @@ def _sqlserver_write(connection_string, sql, parameters, timeout_seconds, ca_fil
         # pymssql reads OUTPUT rows from the server as they are fetched.
         returned, _ = _collect_returned(_result_rows(cursor), lambda: _column_names(cursor))
         rows_affected = cursor.rowcount
-        _commit(conn, _sqlserver_connection_lost)
+        _commit(conn, _sqlserver_connection_lost, cancelled)
     finally:
         conn.close()
     return rows_affected, returned

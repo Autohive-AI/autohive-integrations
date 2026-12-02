@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Awaitable, Callable, Dict, NamedTuple, Optional
 
@@ -123,17 +124,25 @@ class ExecuteAction(ActionHandler):
                 parameters,
                 inputs.get("allow_all_rows", False),
             )
-            data = await _on_database_thread(
-                connection,
-                run_write,
-                connection.engine,
-                connection.connection_string,
-                sql,
-                parameters,
-                inputs.get("timeout_seconds", DEFAULT_TIMEOUT_SECONDS),
-                connection.ca_file,
-                statement.returns_rows,
-            )
+            cancelled = threading.Event()
+            try:
+                data = await _on_database_thread(
+                    connection,
+                    run_write,
+                    connection.engine,
+                    connection.connection_string,
+                    sql,
+                    parameters,
+                    inputs.get("timeout_seconds", DEFAULT_TIMEOUT_SECONDS),
+                    connection.ca_file,
+                    statement.returns_rows,
+                    cancelled,
+                )
+            except asyncio.CancelledError:
+                # The database thread keeps running after the action is cancelled;
+                # this makes it roll the change back unless it is already committing.
+                cancelled.set()
+                raise
             return {"statement_type": statement.statement_type, **data}
 
         return await _run(context, "Statement rejected", work)
