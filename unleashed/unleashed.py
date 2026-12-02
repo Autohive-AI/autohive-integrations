@@ -40,6 +40,17 @@ DELIVERY_ADDRESS_FIELDS = {
     "DeliveryCountry",
     "DeliveryPostCode",
 }
+PRIMARY_CONTACT_FIELDS = {
+    "ContactFirstName": "FirstName",
+    "ContactLastName": "LastName",
+    "Email": "EmailAddress",
+    "PhoneNumber": "PhoneNumber",
+    "MobileNumber": "MobilePhone",
+    "FaxNumber": "FaxNumber",
+    "TollFreeNumber": "TollFreeNumber",
+    "DDINumber": "DDINumber",
+    "Website": "Website",
+}
 
 
 def _guid(value: str) -> str:
@@ -198,10 +209,16 @@ async def _list(
     if not isinstance(data.get("Items"), list):
         return ActionError(message="Unleashed returned a list without an Items array.")
     pagination = data.get("Pagination") or {}
+    current_page = pagination.get("PageNumber")
+    total_pages = pagination.get("NumberOfPages")
+    if isinstance(current_page, int) and isinstance(total_pages, int):
+        has_more = current_page < total_pages
+    else:
+        has_more = page is not None and len(data["Items"]) >= page_size
     result = {
         "items": data["Items"],
         "pagination": pagination,
-        "has_more": pagination.get("PageNumber", 1) < pagination.get("NumberOfPages", 1),
+        "has_more": has_more,
     }
     return ActionResult(data=result)
 
@@ -399,6 +416,104 @@ def _validate_order_dates(order: dict[str, Any]) -> None:
         )
 
 
+async def _customer_companions(
+    context: ExecutionContext, before: dict[str, Any], saved: dict[str, Any], changes: dict[str, Any]
+) -> tuple[dict[str, Any], set[str]]:
+    """Verify dependent fields against retained contacts and authoritative reference data."""
+    expected: dict[str, Any] = {}
+    unknown: set[str] = set()
+    contact_changes = {
+        target: changes[source] for source, target in PRIMARY_CONTACT_FIELDS.items() if source in changes
+    }
+    if contact_changes and ("Contacts" in before or "Contacts" in saved):
+        contacts = before.get("Contacts") or []
+        primary = [i for i, contact in enumerate(contacts) if contact.get("IsDefault") is True]
+        if len(primary) == 1:
+            expected["Contacts"] = _business_value(contacts)
+            expected["Contacts"][primary[0]].update(contact_changes)
+        elif not contacts and isinstance(saved.get("Contacts"), list) and len(saved["Contacts"]) == 1:
+            contact = saved["Contacts"][0]
+            if contact.get("IsDefault") is True and contact.get("Guid"):
+                expected["Contacts"] = [{"Guid": contact["Guid"], "IsDefault": True, **contact_changes}]
+            else:
+                unknown.add("Contacts")
+        else:
+            unknown.add("Contacts")
+    for resource, left, right, left_key, right_key, filters in (
+        ("CustomerTypes", "CustomerType", "CustomerTypeGuid", "TypeName", "Guid", {}),
+        ("Taxes", "TaxCode", "TaxRate", "TaxCode", "TaxRate", {"canApplyToRevenue": True}),
+    ):
+        if (left in changes) == (right in changes):
+            continue
+        source, companion, source_key, companion_key = (
+            (left, right, left_key, right_key) if left in changes else (right, left, right_key, left_key)
+        )
+        records = await _list(context, resource, filters, page=1, page_size=1000)
+        if isinstance(records, ActionError):
+            unknown.add(companion)
+            continue
+        matches = [
+            record
+            for record in records.data["items"]
+            if source_key in record
+            and companion_key in record
+            and _matches_change(record[source_key], changes[source], source)
+        ]
+        if not matches:
+            # An absent reference on this page is not proof of a bad saved value.
+            unknown.add(companion)
+            continue
+        reference = next(
+            (record for record in matches if _matches_change(saved.get(companion), record[companion_key], companion)),
+            matches[0],
+        )
+        expected[companion] = reference[companion_key]
+    return expected, unknown
+
+
+async def _contact_delivery_address(
+    context: ExecutionContext, saved: dict[str, Any], contact: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Resolve the selected contact's named address through read-only customer resources."""
+    customer_guid = (saved.get("Customer") or {}).get("Guid")
+    if not customer_guid:
+        return None
+    try:
+        customer_guid = _guid(customer_guid)
+    except (ValueError, TypeError):
+        return None
+    contacts = await _request(context, f"/Customers/{customer_guid}/Contacts")
+    if isinstance(contacts, ActionError) or not isinstance(contacts.get("Items"), list):
+        return None
+    matches = [item for item in contacts["Items"] if _guid_key(item.get("Guid")) == _guid_key(contact.get("Guid"))]
+    if len(matches) != 1 or not matches[0].get("DeliveryAddress"):
+        return None
+    customer = await _request(context, f"/Customers/{customer_guid}")
+    if isinstance(customer, ActionError):
+        return None
+    addresses = [
+        item for item in customer.get("Addresses", []) if item.get("AddressName") == matches[0]["DeliveryAddress"]
+    ]
+    if len(addresses) != 1:
+        return None
+    fields = {
+        "DeliveryName": "AddressName",
+        "DeliveryStreetAddress": "StreetAddress",
+        "DeliveryStreetAddress2": "StreetAddress2",
+        "DeliverySuburb": "Suburb",
+        "DeliveryCity": "City",
+        "DeliveryRegion": "Region",
+        "DeliveryCountry": "Country",
+        "DeliveryPostCode": "PostalCode",
+    }
+    expected = {target: addresses[0][source] for target, source in fields.items() if source in addresses[0]}
+    for field, value in expected.items():
+        if value in (None, "") and saved.get(field) in (None, ""):
+            # Provider-selected empty address components may use either representation.
+            expected[field] = saved.get(field)
+    return expected
+
+
 async def _verify_write(
     context: ExecutionContext,
     resource: str,
@@ -425,18 +540,28 @@ async def _verify_write(
         return ActionResult(data={key: accepted, "verification": verification})
     changes = copy.deepcopy(changes)
     allowed = set(allowed_changes or ())
+    unknown_companions: set[str] = set()
+    if resource == "Customers" and before is not None:
+        companions, unknown_companions = await _customer_companions(context, before, saved, changes)
+        changes.update(companions)
+        # Unknown reference pairs stay explicitly unverified. Contacts remain strict
+        # when the primary record cannot be identified, to expose unrelated edits.
+        allowed.update(unknown_companions - {"Contacts"})
     default_address_unverified = False
     contact = changes.get("DeliveryContact")
     if resource == "SalesOrders" and isinstance(contact, dict):
+        if contact.get("Guid") in (None, ""):
+            contact["Guid"] = None
         # This is a write-only instruction, not a property returned by GET.
         use_default = contact.pop("UseDefaultDeliveryAddress", False)
         if use_default and contact.get("Guid") and _matches_change(saved.get("DeliveryContact"), contact):
-            # Unleashed ignores explicit address fields when taking the contact's
-            # default address. GET proves the contact, but not the address source.
-            default_address_unverified = True
-            allowed.update(DELIVERY_ADDRESS_FIELDS)
+            # Explicit address fields are ignored for this documented instruction.
+            address = await _contact_delivery_address(context, saved, contact)
+            default_address_unverified = address is None or set(address) != DELIVERY_ADDRESS_FIELDS
+            allowed.update(DELIVERY_ADDRESS_FIELDS - set(address or {}))
             for field in DELIVERY_ADDRESS_FIELDS:
                 changes.pop(field, None)
+            changes.update(address or {})
     addition_ambiguous = False
     if (
         resource == "SalesShipments"
@@ -481,7 +606,8 @@ async def _verify_write(
             and (field not in saved or _business_value(before[field], field) != _business_value(saved[field], field))
         ]
     mismatch = verification["requested_fields_not_saved"] or verification["unexpected_business_changes"]
-    verification["status"] = "mismatch" if mismatch else "unverified" if default_address_unverified else "verified"
+    unverified = default_address_unverified or bool(unknown_companions)
+    verification["status"] = "mismatch" if mismatch else "unverified" if unverified else "verified"
     verification["message"] = (
         "Write accepted, but read-back differed. Review the saved record; do not automatically retry."
         if mismatch
@@ -493,6 +619,14 @@ async def _verify_write(
             "Review the returned delivery address; do not repeat the write."
             if not mismatch
             else verification["message"] + " Default delivery-address selection also remains unverified."
+        )
+    if unknown_companions:
+        fields = ", ".join(sorted(unknown_companions))
+        verification["message"] = (
+            f"Write accepted; dependent fields could not be independently verified: {fields}. "
+            "Review the returned record; do not repeat the write."
+            if not mismatch
+            else verification["message"] + f" Dependent fields also remain unverified: {fields}."
         )
     return ActionResult(data={key: saved, "verification": verification})
 
@@ -553,15 +687,19 @@ def _money(value: Any) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def _line_total(line: dict[str, Any]) -> Decimal:
+    """Unleashed rounds the discounted unit price to 4dp before extending quantity."""
+    discounted = (Decimal(str(line["UnitPrice"])) * (1 - Decimal(str(line.get("DiscountRate", 0))))).quantize(
+        Decimal("0.0001"), rounding=ROUND_HALF_UP
+    )
+    return _money(discounted * Decimal(str(line["OrderQuantity"])))
+
+
 def _prepare_order_amounts(order: dict[str, Any]) -> None:
     """Calculate omitted amounts from explicit quantity, price, discount and tax inputs."""
     for index, line in enumerate(order["SalesOrderLines"], start=1):
         line.setdefault("LineNumber", index)
-        total = _money(
-            Decimal(str(line["OrderQuantity"]))
-            * Decimal(str(line["UnitPrice"]))
-            * (1 - Decimal(str(line.get("DiscountRate", 0))))
-        )
+        total = _line_total(line)
         line.setdefault("LineTotal", float(total))
         line.setdefault("LineTax", float(_money(total * Decimal(str(line["TaxRate"])))))
     subtotal = sum((_money(line["LineTotal"]) for line in order["SalesOrderLines"]), Decimal(0))
@@ -577,11 +715,7 @@ def _validate_totals(order: dict[str, Any]) -> None:
     if len({line["LineNumber"] for line in lines}) != len(lines):
         raise ValueError("Sales order line numbers must be unique.")
     for line in lines:
-        expected = _money(
-            Decimal(str(line["OrderQuantity"]))
-            * Decimal(str(line["UnitPrice"]))
-            * (1 - Decimal(str(line.get("DiscountRate", 0))))
-        )
+        expected = _line_total(line)
         if Decimal(str(line["LineTotal"])) != expected:
             raise ValueError(f"Line {line['LineNumber']} total must equal {expected} after discount.")
         if Decimal(str(line["LineTax"])) != _money(expected * Decimal(str(line["TaxRate"]))):

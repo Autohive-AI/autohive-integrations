@@ -18,7 +18,7 @@ Each request sends `api-auth-id`, `api-auth-signature`, `client-type: autohive/u
 
 ## Actions
 
-List actions return `items`, `pagination` (provider metadata, or `{}` when absent), and `has_more`. They return one page at a time. Paginated actions accept `page` (default 1) and `page_size` (default 200, maximum 1000). `list_currencies`, `list_sales_order_statuses` and `list_sell_price_tiers` are not paginated. No action automatically downloads the entire account.
+List actions return `items`, `pagination` (provider metadata, or `{}` when absent), and `has_more`. They return one page at a time. When page-count metadata is absent or incomplete, a full requested page reports `has_more=true`; a partial or empty page reports false. Known unpaginated resources do not use this fallback. Paginated actions accept `page` (default 1) and `page_size` (default 200, maximum 1000). `list_currencies`, `list_sales_order_statuses` and `list_sell_price_tiers` are not paginated. No action automatically downloads the entire account.
 
 | Action | Inputs in addition to pagination | Output |
 |---|---|---|
@@ -64,7 +64,7 @@ List actions return `items`, `pagination` (provider metadata, or `{}` when absen
 
 All eleven write actions also return `verification`, which separates API acceptance from the independent read-back result. A successful tool call with verification status `mismatch` or `unverified` is not confirmation that the requested business outcome was saved correctly.
 
-GUID comparisons ignore letter case, including nested references and line identities; other business strings remain case-sensitive. Provider records are returned without rewriting their GUIDs. `DeliveryContact.UseDefaultDeliveryAddress` is a write-only instruction and is not expected in GET responses. When it is true and the saved contact matches, address fields may legitimately change (explicit address fields are ignored by Unleashed, except `DeliveryInstruction`). Verification reports `unverified` with the saved order for address review because GET cannot prove the selected address source. Incorrect contacts, unsaved delivery instructions and unrelated changes still report `mismatch`. A false instruction does not relax address preservation checks. Do not repeat an accepted write to resolve an unverified result.
+GUID comparisons ignore letter case, including nested references and line identities; other business strings remain case-sensitive. Provider records are returned without rewriting their GUIDs. `DeliveryContact.UseDefaultDeliveryAddress` is a write-only instruction and is not expected in GET responses. When it is true and the saved contact matches, address fields may legitimately change (explicit address fields are ignored by Unleashed, except `DeliveryInstruction`). Verification resolves the contact and its named customer address through read-only resources and checks the saved address. Missing or partial source evidence is reported as `unverified` with the saved order for review. Incorrect contacts, unsaved delivery instructions and unrelated changes still report `mismatch`. A false instruction does not relax address preservation checks. Do not repeat an accepted write to resolve an unverified result.
 
 The complete input and output schemas are in `config.json`. Action inputs use snake_case; fields inside `customer` and `order` follow Unleashed's PascalCase names. Provider record fields, decimal values and dates are preserved in outputs; dates can include Unleashed's `/Date(milliseconds)/` format. Query dates use UTC ISO dates/timestamps; historical and start/end dates use `YYYY-MM-DD`.
 
@@ -121,7 +121,7 @@ Use real reference codes from the connected company. Customer and currency must 
 
 Orders are always created as **Parked**; `Completed` is rejected. Unleashed generates an order number when omitted. A GUID is generated locally when omitted for either customer or order creation; callers can provide a GUID to reconcile an uncertain response.
 
-Unleashed requires totals in its API payload. The action calculates omitted line numbers, line totals, line taxes and order totals from the explicit quantities, prices, discounts and tax rates. Explicit amounts are never silently replaced; the integration checks unique line numbers, line quantity × unit price × (1 − discount), line tax, and matching order totals with decimal arithmetic and two-decimal half-up rounding before sending a create request. The provider remains responsible for business validation, currency rules and minimum selling prices.
+Unleashed requires totals in its API payload. The action calculates omitted line numbers, line totals, line taxes and order totals from the explicit quantities, prices, discounts and tax rates. Explicit amounts are never silently replaced; the integration checks unique line numbers, discounted unit prices rounded half-up to four decimals, extended line totals and tax rounded half-up to two decimals, and matching order totals with decimal arithmetic before sending a create request. The provider remains responsible for business validation, currency rules and minimum selling prices.
 
 ### Updates and preservation
 
@@ -164,6 +164,8 @@ All offline fixtures use synthetic identifiers, product values and dates. The op
 Unleashed documents the precedence as customer pricing, then quantity pricing, then the customer's sell-price tier (and applicable customer discount), then the product DefaultSellPrice. An empty ProductPrices result is not a missing DefaultSellPrice. Product price fields do not necessarily contain a currency field; use the actual customer/transaction currency and configured pricing policy, rather than assigning company base currency to every catalogue value or performing an invented conversion. Sell price tiers are not currency-specific in Unleashed and populate as configured regardless of the customer's currency; a tier name is not a currency identifier. Retrieve Get Company for authoritative account base currency and use the configured exchange rate when trading in another currency.
 
 Sources: [Customer Pricing hierarchy](https://intercom.help/unleashed-support/en/articles/11582144-what-is-the-customer-pricing-hierarchy), [Sell Price Tiers](https://intercom.help/unleashed-support/en/articles/11582525-sell-price-tiers), [Product Sale tab](https://intercom.help/unleashed-support/en/articles/11581958-products).
+
+Customer updates verify primary-contact companion changes against the retained Contacts array and type/tax pairs against provider reference data. Unrelated contacts and fields remain checked. Missing reference evidence is reported as `unverified`, without replaying an accepted write.
 
 #### Verified scope
 
