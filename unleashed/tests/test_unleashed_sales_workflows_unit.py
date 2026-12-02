@@ -94,7 +94,7 @@ def writes(context):
 
 @pytest.mark.parametrize("action,resource,inputs", READS)
 async def test_new_reads_use_documented_resources_and_page_metadata(mock_context, action, resource, inputs):
-    data = {"Items": [{"Guid": GUID}], "Pagination": {"PageNumber": 2, "NumberOfPages": 3}}
+    data = {"Items": [{"Guid": GUID}], "Pagination": {"PageNumber": inputs.get("page", 1), "NumberOfPages": 3}}
     mock_context.fetch.return_value = ok(data)
     result = await unleashed.execute_action(action, inputs, mock_context)
     assert result.type == ResultType.ACTION, result.result
@@ -216,7 +216,7 @@ async def test_line_guid_must_belong_to_order(mock_context):
 
 async def test_completion_is_explicit_and_independently_verified(mock_context):
     after = {**ORDER, "OrderStatus": "Completed", "CompletedDate": "/Date(1733097600000)/"}
-    mock_context.fetch.side_effect = [ok(ORDER), ok(after), ok(after)]
+    mock_context.fetch.side_effect = [ok(ORDER), ok(after), ok(after), ok({"Items": []}), ok({"Items": []})]
     result = await unleashed.execute_action("complete_sales_order", {"order_guid": GUID}, mock_context)
     assert result.result.data["verification"]["status"] == "verified"
     assert urlsplit(writes(mock_context)[0].args[0]).path.endswith("/Complete")

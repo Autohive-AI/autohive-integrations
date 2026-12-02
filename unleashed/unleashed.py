@@ -168,6 +168,8 @@ async def _request(
         error = _http_error(exc.status, exc.headers, exc.response_data, secrets)
         if method != "GET" and exc.status >= 500:
             error.message += " Write outcome is unconfirmed; retrieve the record before retrying."
+            if body and body.get("Guid"):
+                error.message += f" Record GUID: {body['Guid']}."
         return error
     except (aiohttp.ClientError, asyncio.TimeoutError):
         message = "Unleashed could not be reached."
@@ -180,6 +182,8 @@ async def _request(
         error = _http_error(response.status, response.headers, response.data, secrets)
         if method != "GET" and response.status >= 500:
             error.message += " Write outcome is unconfirmed; retrieve the record before retrying."
+            if body and body.get("Guid"):
+                error.message += f" Record GUID: {body['Guid']}."
         return error
     if not isinstance(response.data, dict):
         if method != "GET":
@@ -211,6 +215,15 @@ async def _list(
     pagination = data.get("Pagination") or {}
     current_page = pagination.get("PageNumber")
     total_pages = pagination.get("NumberOfPages")
+    empty_first_page = page == 1 and not data["Items"] and current_page == 0 and total_pages == 0
+    if page is not None and isinstance(current_page, int) and current_page != page and not empty_first_page:
+        return ActionError(
+            message=(
+                f"Requested page {page}, but Unleashed returned page {current_page}. "
+                "No repeated records returned by this action. Stop at the reported final page; "
+                "do not count this response as another page."
+            )
+        )
     if isinstance(current_page, int) and isinstance(total_pages, int):
         has_more = current_page < total_pages
     else:
@@ -295,6 +308,8 @@ def _update_body(current: dict[str, Any], changes: dict[str, Any], resource: str
         if not valid_guid and (not code or not reference.get(code)):
             body.pop(name, None)
     if customer:
+        for address in body.get("Addresses", []):
+            address.pop("IsDefault", None)
         for name, identifier in (("CustomerType", "CustomerTypeGuid"), ("TaxCode", "TaxRate")):
             if name in changes and identifier not in changes:
                 body.pop(identifier, None)
@@ -373,6 +388,11 @@ def _matches_change(actual: Any, expected: Any, field: str | None = None) -> boo
         match = re.fullmatch(r"/Date\((-?\d+)(?:[+-]\d{4})?\)/", actual)
         if match and re.match(r"\d{4}-\d{2}-\d{2}", expected):
             return datetime.fromtimestamp(int(match[1]) / 1000, tz=timezone.utc).date().isoformat() == expected[:10]
+    if field == "DiscountedUnitPrice" and isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
+        precision = Decimal("0.0001")
+        return Decimal(str(actual)).quantize(precision, rounding=ROUND_HALF_UP) == Decimal(str(expected)).quantize(
+            precision, rounding=ROUND_HALF_UP
+        )
     if field and field.endswith("Guid"):
         return _guid_key(actual) == _guid_key(expected)
     return actual == expected
@@ -416,6 +436,29 @@ def _validate_order_dates(order: dict[str, Any]) -> None:
         )
 
 
+async def _customer_contacts(context: ExecutionContext, guid: str) -> list[dict[str, Any]] | None:
+    """Read contacts from their authoritative resource; an omitted collection is not empty."""
+    data = await _request(context, f"/Customers/{_guid(guid)}/Contacts")
+    if isinstance(data, ActionError) or not isinstance(data.get("Items"), list):
+        return None
+    pagination = data.get("Pagination") or {}
+    if pagination.get("NumberOfPages", 1) > 1 or pagination.get("NumberOfItems", len(data["Items"])) > len(
+        data["Items"]
+    ):
+        return None
+    return data["Items"]
+
+
+def _validate_customer_addresses(changes: dict[str, Any]) -> None:
+    for address in changes.get("Addresses", []):
+        if address.get("IsDefault") is True:
+            raise ValueError(
+                "Address IsDefault=true is not a supported customer write. "
+                "A contact's default delivery address must be assigned to an existing named address "
+                "through Unleashed customer contacts. No customer write sent."
+            )
+
+
 async def _customer_companions(
     context: ExecutionContext, before: dict[str, Any], saved: dict[str, Any], changes: dict[str, Any]
 ) -> tuple[dict[str, Any], set[str]]:
@@ -425,7 +468,18 @@ async def _customer_companions(
     contact_changes = {
         target: changes[source] for source, target in PRIMARY_CONTACT_FIELDS.items() if source in changes
     }
-    if contact_changes and ("Contacts" in before or "Contacts" in saved):
+    if contact_changes and not saved.get("Contacts"):
+        contacts = await _customer_contacts(context, saved["Guid"])
+        if contacts is None:
+            unknown.add("Contacts")
+        else:
+            saved["Contacts"] = contacts
+    if contact_changes and "Contacts" not in unknown:
+        saved_primary = [contact for contact in saved.get("Contacts", []) if contact.get("IsDefault") is True]
+        if len(saved_primary) == 1:
+            for source, target in PRIMARY_CONTACT_FIELDS.items():
+                if saved.get(source) is None and target in saved_primary[0]:
+                    saved[source] = saved_primary[0][target]
         contacts = before.get("Contacts") or []
         primary = [i for i, contact in enumerate(contacts) if contact.get("IsDefault") is True]
         if len(primary) == 1:
@@ -544,9 +598,9 @@ async def _verify_write(
     if resource == "Customers" and before is not None:
         companions, unknown_companions = await _customer_companions(context, before, saved, changes)
         changes.update(companions)
-        # Unknown reference pairs stay explicitly unverified. Contacts remain strict
-        # when the primary record cannot be identified, to expose unrelated edits.
-        allowed.update(unknown_companions - {"Contacts"})
+        # Missing evidence stays unverified, rather than claiming lost contacts.
+        # When available, contact snapshots are compared strictly, including secondary contacts.
+        allowed.update(unknown_companions)
     default_address_unverified = False
     contact = changes.get("DeliveryContact")
     if resource == "SalesOrders" and isinstance(contact, dict):
@@ -641,9 +695,27 @@ async def _update(
     method: str,
 ) -> ActionResult | ActionError:
     guid = _guid(identifier)
+    if resource == "Customers":
+        try:
+            _validate_customer_addresses(changes)
+        except ValueError as exc:
+            return ActionError(message=f"No write sent: {exc}")
     current = await _request(context, f"/{resource}/{guid}")
     if isinstance(current, ActionError):
         return current
+    if resource == "Customers" and set(changes) & PRIMARY_CONTACT_FIELDS.keys() and not current.get("Contacts"):
+        contacts = await _customer_contacts(context, guid)
+        if contacts is None:
+            return ActionError(
+                message="No write sent: could not retrieve a complete primary-contact preservation snapshot."
+            )
+        current["Contacts"] = contacts
+    if resource == "Customers" and set(changes) & PRIMARY_CONTACT_FIELDS.keys():
+        primary = [contact for contact in current.get("Contacts", []) if contact.get("IsDefault") is True]
+        if len(primary) == 1:
+            for field, contact_field in PRIMARY_CONTACT_FIELDS.items():
+                if current.get(field) is None and contact_field in primary[0]:
+                    current[field] = primary[0][contact_field]
     if resource == "SalesOrders" and current.get("OrderStatus", "").lower() not in {"parked", "placed", "backordered"}:
         return ActionError(message="Only open Parked, Placed or Backordered sales orders can be edited.")
     if resource == "SalesOrders" and not current.get("RequiredDate") and "RequiredDate" not in changes:
@@ -757,7 +829,7 @@ class GetCompanyAction(ActionHandler):
         companies = data.get("Items")
         if not isinstance(companies, list) or len(companies) != 1 or not isinstance(companies[0], dict):
             return ActionError(message="Unleashed did not return exactly one connected company.")
-        return ActionResult(data={"company": companies[0]})
+        return ActionResult(data={"company": companies[0], "integration_version": unleashed.config.version})
 
 
 @unleashed.action("list_products")
@@ -942,6 +1014,10 @@ class CreateCustomerAction(ActionHandler):
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         body = copy.deepcopy(inputs["customer"])
         body.setdefault("Guid", str(uuid4()))
+        try:
+            _validate_customer_addresses(body)
+        except ValueError as exc:
+            return ActionError(message=f"No write sent: {exc}")
         result = await _request(context, "/Customers", method="POST", body=body)
         if isinstance(result, ActionError):
             return result
@@ -1113,9 +1189,16 @@ async def _edit_order_line(
         body["Guid"] = line_guid
         if body.get("OrderQuantity") is None:
             return ActionError(message="No write sent: the fetched line has no quantity to preserve.")
+        if body.get("UnitPrice") is None or body.get("DiscountRate") is None:
+            return ActionError(message="No write sent: fetched line lacks price or discount needed for preservation.")
+        # PUT has a discounted-price companion. Never retain a stale provider value
+        # or omit it while changing its price/rate inputs. The API requires the exact
+        # product here; its monetary extension uses the documented 4dp rounding.
+        body["DiscountedUnitPrice"] = float(Decimal(str(body["UnitPrice"])) * (1 - Decimal(str(body["DiscountRate"]))))
         derived_line = {
             "LineTotal",
             "LineTax",
+            "DiscountedUnitPrice",
             "BCLineTotal",
             "BCLineTax",
             "BCUnitPrice",
@@ -1130,6 +1213,17 @@ async def _edit_order_line(
             else _business_value(line)
             for line in lines
         ]
+        expected_target = next(line for line in expected_lines if _guid_key(line.get("Guid")) == line_guid)
+        if "DiscountedUnitPrice" in target:
+            expected_target["DiscountedUnitPrice"] = body["DiscountedUnitPrice"]
+        if target.get("TaxRate") is not None:
+            total = _line_total(body)
+            expected_target.update(
+                {
+                    "LineTotal": float(total),
+                    "LineTax": float(_money(total * Decimal(str(target["TaxRate"])))),
+                }
+            )
         method = "PUT"
         path += f"/{line_guid}"
     else:
@@ -1152,13 +1246,18 @@ async def _edit_order_line(
         "TotalWeight",
         "AllocateProduct",
     }
+    expected_changes = {"SalesOrderLines": expected_lines}
+    if operation == "update" and all("LineTotal" in line and "LineTax" in line for line in expected_lines):
+        subtotal = sum((_money(line["LineTotal"]) for line in expected_lines), Decimal(0))
+        tax = sum((_money(line["LineTax"]) for line in expected_lines), Decimal(0))
+        expected_changes.update({"SubTotal": float(subtotal), "TaxTotal": float(tax), "Total": float(subtotal + tax)})
     return await _verify_write(
         context,
         "SalesOrders",
         guid,
         "order",
         result,
-        {"SalesOrderLines": expected_lines},
+        expected_changes,
         current,
         derived,
         {"serialBatch": True},
@@ -1202,23 +1301,128 @@ class CompleteSalesOrderAction(ActionHandler):
         result = await _request(context, f"/SalesOrders/{guid}/Complete", method="POST")
         if isinstance(result, ActionError):
             return result
-        # Completion intentionally changes costs, tracking, accounting and fulfilment fields.
-        protected = {
-            key: current[key] for key in ("Guid", "Customer", "Currency", "OrderDate", "RequiredDate") if key in current
+        # Protect the whole order except explicit completion companions, rather than
+        # ignoring every business field outside a small identity subset.
+        protected = _business_value(current)
+        for line in protected.get("SalesOrderLines", []):
+            for field in ("AverageLandedPriceAtTimeOfSale", "UnitCost", "SerialNumbers", "BatchNumbers"):
+                line.pop(field, None)
+        allowed = {
+            "CompletedDate",
+            "PaymentDueDate",
+            "ReceivedDate",
+            "AllocateProduct",
+            "InvoiceNumber",
+            "ShipmentNumber",
+            "Invoices",
+            "Shipments",
         }
-        lines = [
-            {k: line[k] for k in ("Guid", "Product", "OrderQuantity", "UnitPrice", "DiscountRate") if k in line}
-            for line in current.get("SalesOrderLines", [])
-        ]
-        return await _verify_write(
+        verified = await _verify_write(
             context,
             "SalesOrders",
             guid,
             "order",
             result,
-            {"OrderStatus": "Completed", "SalesOrderLines": lines},
+            {"OrderStatus": "Completed", "SalesOrderLines": protected.get("SalesOrderLines", [])},
             protected,
+            allowed,
         )
+        if isinstance(verified, ActionError):
+            return verified
+        order = verified.data["order"]
+        effects = await _completion_effects(context, order)
+        effects["changed_workflow_fields"] = {
+            field: {"before": current.get(field), "after": order.get(field)}
+            for field in allowed
+            if current.get(field) != order.get(field)
+        }
+        effects["line_cost_changes"] = [
+            {"line_guid": line.get("Guid"), "field": field, "before": old.get(field), "after": line.get(field)}
+            for line in order.get("SalesOrderLines", [])
+            for old in current.get("SalesOrderLines", [])
+            if _guid_key(old.get("Guid")) == _guid_key(line.get("Guid"))
+            for field in ("AverageLandedPriceAtTimeOfSale", "UnitCost")
+            if old.get(field) != line.get(field)
+        ]
+        verified.data["completion_effects"] = effects
+        return verified
+
+
+async def _completion_effects(context: ExecutionContext, order: dict[str, Any]) -> dict[str, Any]:
+    """Surface provider document dates without shifting dates or repeating completion."""
+    effects: dict[str, Any] = {
+        "status": "observed",
+        "shipments": [],
+        "invoices": [],
+        "warnings": [],
+        "date_policy": (
+            "Dates below preserve provider values. Calendar comparisons use the API's UTC representation; "
+            "account settings, including Sales Date Refactor, can change date semantics. Completion does "
+            "not accept invoice/dispatch dates here. Different dates require review in Unleashed, "
+            "not an automatic day adjustment."
+        ),
+        "external_accounting_status": "not_verified",
+    }
+    if not order.get("OrderNumber"):
+        effects["status"] = "unverified"
+        effects["warnings"].append("Saved order has no OrderNumber for related-document retrieval.")
+        return effects
+    order_date = _calendar_date(order.get("OrderDate"))
+    for resource, key, date_fields in (
+        ("SalesShipments", "shipments", ("DispatchDate",)),
+        ("Invoices", "invoices", ("InvoiceDate", "DueDate")),
+    ):
+        records = await _list(context, resource, {"orderNumber": order["OrderNumber"]}, page=1, page_size=200)
+        if isinstance(records, ActionError):
+            effects["status"] = "unverified"
+            effects["warnings"].append(f"Could not retrieve {resource} after accepted completion: {records.message}")
+            continue
+        if records.data["has_more"] or not records.data["items"]:
+            effects["status"] = "unverified"
+            effects["warnings"].append(
+                f"{resource} evidence is incomplete or empty; retrieve related documents separately."
+            )
+        for document in records.data["items"]:
+            if document.get("OrderNumber") != order["OrderNumber"]:
+                effects["status"] = "unverified"
+                effects["warnings"].append(f"Excluded {resource} record whose OrderNumber did not match.")
+                continue
+            summary = {
+                field: document.get(field)
+                for field in (
+                    "Guid",
+                    "OrderNumber",
+                    "ShipmentNumber",
+                    "InvoiceNumber",
+                    "ShipmentStatus",
+                    "InvoiceStatus",
+                    *date_fields,
+                )
+                if field in document
+            }
+            summary["calendar_dates"] = {field: _calendar_date(document.get(field)) for field in date_fields}
+            effects[key].append(summary)
+            for field, date in summary["calendar_dates"].items():
+                if date is None:
+                    effects["status"] = "unverified"
+                    effects["warnings"].append(f"{resource} {field} was absent or not interpretable.")
+                elif order_date and date != order_date:
+                    if effects["status"] == "observed":
+                        effects["status"] = "review_required"
+                    effects["warnings"].append(
+                        f"{resource} {field} calendar date {date} differs from OrderDate {order_date}; "
+                        "provider business-date defaults are not independently verified."
+                    )
+    return effects
+
+
+def _calendar_date(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return _iso_date(value)[:10]
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
 
 
 @unleashed.action("list_sales_shipments")

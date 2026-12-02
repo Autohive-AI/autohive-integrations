@@ -177,6 +177,7 @@ async def test_line_lookups_and_verification_ignore_guid_case(mock_context, oper
         else:
             inputs["line"] = {"Comments": "Changed"}
             after["SalesOrderLines"][0]["Comments"] = "Changed"
+            after.update(SubTotal=20, TaxTotal=3, Total=23)
     after["SalesOrderLines"].reverse()
     mock_context.fetch.side_effect = [ok(before), ok({}), ok(after)]
     result = await unleashed.execute_action(operation + "_sales_order_line", inputs, mock_context)

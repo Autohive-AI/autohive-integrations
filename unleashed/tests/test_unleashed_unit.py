@@ -146,7 +146,7 @@ async def test_every_action_rejects_missing_credentials(mock_context, name, inpu
 
 
 async def test_pagination_and_false_filter(mock_context):
-    mock_context.fetch.return_value = response(PAGED)
+    mock_context.fetch.return_value = response({**PAGED, "Pagination": {"PageNumber": 2, "NumberOfPages": 3}})
     result = await unleashed.execute_action(
         "list_products", {"page": 2, "page_size": 50, "include_obsolete": False}, mock_context
     )
@@ -183,8 +183,10 @@ async def test_update_customer_preserves_contacts_addresses_and_references(mock_
     }
     mock_context.fetch.side_effect = [
         response(current),
+        response({"Items": []}),
         response({**current, "Email": "new@example.com"}),
         response({**current, "Email": "new@example.com"}),
+        response({"Items": []}),
     ]
     result = await unleashed.execute_action(
         "update_customer", {"customer_guid": GUID, "customer": {"Email": "new@example.com"}}, mock_context
@@ -415,7 +417,7 @@ async def test_empty_company_fails_clearly(mock_context):
 @pytest.mark.parametrize(
     "action,inputs,path",
     [
-        ("list_products", {"search": "a/b ? cafÃ© + & = # é›ª", "include_obsolete": False}, "/Products/1"),
+        ("list_products", {"search": "a/b ? cafÃƒÂ© + & = # Ã©â€ºÂª", "include_obsolete": False}, "/Products/1"),
         ("list_sales_orders", {"custom_order_status": "Awaiting Assem", "page_size": 5}, "/SalesOrders/1"),
         ("list_stock_on_hand", {"warehouse_name": "Example Warehouse", "page_size": 5}, "/StockOnHand/1"),
     ],

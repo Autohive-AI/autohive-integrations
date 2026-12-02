@@ -147,7 +147,7 @@ async def test_creating_first_primary_contact_is_verified(mock_context):
         "Email": "new@example.com",
         "Contacts": [{"Guid": CONTACT, "IsDefault": True, "EmailAddress": "new@example.com"}],
     }
-    mock_context.fetch.side_effect = [ok(before), ok(after), ok(after)]
+    mock_context.fetch.side_effect = [ok(before), ok({"Items": []}), ok(after), ok(after)]
     result = await unleashed.execute_action(
         "update_customer", {"customer_guid": GUID, "customer": {"Email": "new@example.com"}}, mock_context
     )

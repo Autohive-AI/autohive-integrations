@@ -132,7 +132,6 @@ async def test_customer_notes_update_excludes_nulls_and_readonly_nested_fields(m
                 "AddressType": "Postal",
                 "AddressName": "Office",
                 "City": "Auckland",
-                "IsDefault": True,
                 "DeliveryInstruction": "Reception",
             }
         ],
@@ -297,7 +296,7 @@ async def test_company_action_exposes_authoritative_currency(mock_context):
     mock_context.fetch.return_value = ok({"Items": [company]})
     result = await unleashed.execute_action("get_company", {}, mock_context)
     assert result.type == ResultType.ACTION
-    assert result.result.data == {"company": company}
+    assert result.result.data == {"company": company, "integration_version": unleashed.config.version}
 
 
 @pytest.mark.parametrize("data", [{"Items": []}, {"Items": [{}, {}]}, {"wrong": True}])

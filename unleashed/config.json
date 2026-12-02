@@ -1,6 +1,6 @@
 {
   "name": "Unleashed",
-  "version": "2.1.3",
+  "version": "2.1.5",
   "display_name": "Unleashed",
   "description": "Unleashed inventory, customer, pricing, sales order, fulfilment, invoice and quote integration.",
   "entry_point": "unleashed.py",
@@ -121,7 +121,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -241,7 +241,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -352,7 +352,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -445,7 +445,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -490,7 +490,7 @@
     },
     "create_customer": {
       "display_name": "Create Customer",
-      "description": "Create a customer, including optional primary contact and addresses. Nested fields use Unleashed names. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write.",
+      "description": "Create a customer, including optional primary contact and addresses. Nested fields use Unleashed names. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write. Address IsDefault=true is unsupported and rejected before writing; adding an address does not assign it to a contact.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -732,7 +732,10 @@
                     },
                     "IsDefault": {
                       "type": "boolean",
-                      "description": "Whether this is the default address."
+                      "description": "Only false is accepted. Address IsDefault is provider-derived; setting a contact default delivery address requires the customer-contact resource in Unleashed.",
+                      "enum": [
+                        false
+                      ]
                     },
                     "DeliveryInstruction": {
                       "type": "string",
@@ -923,7 +926,7 @@
     },
     "update_customer": {
       "display_name": "Update Customer",
-      "description": "Update selected customer fields after reading the existing record. Preserve nonempty writable fields, omit null optional values, normalize nested references and exclude read-only audit data. Supplied address arrays replace the array. CustomerCode is immutable. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write.",
+      "description": "Update selected customer fields after reading the existing record. Preserve nonempty writable fields, omit null optional values, normalize nested references and exclude read-only audit data. Supplied address arrays replace the array. CustomerCode is immutable. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write. Address IsDefault=true is unsupported and rejected before writing; adding an address does not assign it to a contact.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1159,7 +1162,10 @@
                     },
                     "IsDefault": {
                       "type": "boolean",
-                      "description": "Whether this is the default address."
+                      "description": "Only false is accepted. Address IsDefault is provider-derived; setting a contact default delivery address requires the customer-contact resource in Unleashed.",
+                      "enum": [
+                        false
+                      ]
                     },
                     "DeliveryInstruction": {
                       "type": "string",
@@ -1419,7 +1425,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2275,7 +2281,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2315,7 +2321,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2372,7 +2378,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2421,7 +2427,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2465,7 +2471,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2491,6 +2497,10 @@
           "company": {
             "type": "object",
             "description": "Company record with provider field names, including BaseCurrencyCode when returned."
+          },
+          "integration_version": {
+            "type": "string",
+            "description": "Version of the deployed integration package; separate from provider company data."
           }
         },
         "required": [
@@ -2545,7 +2555,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2594,7 +2604,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2629,7 +2639,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2686,7 +2696,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2739,7 +2749,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2788,7 +2798,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2837,7 +2847,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -2922,7 +2932,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -3031,7 +3041,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
@@ -3277,7 +3287,7 @@
     },
     "update_sales_order_line": {
       "display_name": "Update Sales Order Line",
-      "description": "Update a product line on an open sales order using the dedicated line endpoint. Product replacement requires removing and adding a line. Provider calculates order totals. Independently reads the order after the write; never automatically retries writes.",
+      "description": "Update a product line on an open sales order using the dedicated line endpoint. Product replacement requires removing and adding a line. Provider calculates order totals. Independently reads the order after the write; never automatically retries writes. Carries a recalculated DiscountedUnitPrice companion and checks saved discounted line amounts; never retries an accepted mismatch.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -3479,7 +3489,7 @@
     },
     "complete_sales_order": {
       "display_name": "Complete Sales Order",
-      "description": "Complete an eligible sales order using the provider completion endpoint. Can affect stock, shipments, invoicing and accounting. This is an explicit finalising operation; provider validates eligibility. Independently verifies completion.",
+      "description": "Complete an eligible sales order using the provider completion endpoint. Can affect stock, shipments, invoicing and accounting. This is an explicit finalising operation; provider validates eligibility. Independently verifies completion. Returns related shipment/invoice dates and workflow changes separately. Provider-generated dates are not forced to OrderDate; review completion_effects warnings, including possible account/UTC date differences.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -3547,6 +3557,10 @@
               "message"
             ],
             "additionalProperties": false
+          },
+          "completion_effects": {
+            "type": "object",
+            "description": "Related provider shipment/invoice dates, calendar comparisons, workflow companion changes and evidence warnings. Order verification alone does not verify document dates or external accounting."
           }
         },
         "required": [
@@ -3637,7 +3651,7 @@
           },
           "has_more": {
             "type": "boolean",
-            "description": "Whether another page is available."
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
           }
         },
         "required": [
