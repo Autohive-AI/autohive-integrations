@@ -570,6 +570,7 @@ def test_sqlserver_negative_parameter_after_minus_does_not_become_a_comment():
     assert sql == "UPDATE t SET x = x- %s WHERE id =  %s"
     assert "--" not in sql % parameters
 
+
 def test_sqlserver_sql_without_parameters_is_sent_without_a_parameter_argument():
     # pymssql treats an explicit None as a value: '%discount%' would become 'NULLiscount%'.
     conn = MagicMock()
@@ -582,7 +583,6 @@ def test_sqlserver_sql_without_parameters_is_sent_without_a_parameter_argument()
     executed = [c.args for c in cursor.execute.call_args_list]
     assert ("SELECT '%discount%' AS note",) in executed
     assert ("UPDATE t SET a = '%status%' WHERE id = 1",) in executed
-
 
 
 def test_sqlserver_certificate_verification_follows_trust_setting():

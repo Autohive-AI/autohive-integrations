@@ -146,6 +146,7 @@ async def test_query_parameters_are_not_executed_as_sql(db):
     assert result.result.data["rows"] == []
     assert _count(db[0], db[1]) == 3
 
+
 async def test_percent_signs_in_literals_are_kept_without_parameters(db):
     _, _, context = db
     # pymssql substitutes %d and %s whenever a parameter argument is passed, even None.
@@ -158,7 +159,6 @@ async def test_percent_signs_in_literals_are_kept_without_parameters(db):
     )
     assert read.type == ResultType.ACTION, read.result
     assert read.result.data["rows"] == [{"name": "%discount% %status%"}]
-
 
 
 async def test_query_rejects_parameters_inside_quoted_sql(db):
