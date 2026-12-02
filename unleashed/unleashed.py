@@ -30,6 +30,16 @@ from autohive_integrations_sdk import (
 unleashed = Integration.load(str(Path(__file__).with_name("config.json")))
 BASE_URL = "https://api.unleashedsoftware.com"
 CLIENT_TYPE = "autohive/unleashed"
+DELIVERY_ADDRESS_FIELDS = {
+    "DeliveryName",
+    "DeliveryStreetAddress",
+    "DeliveryStreetAddress2",
+    "DeliverySuburb",
+    "DeliveryCity",
+    "DeliveryRegion",
+    "DeliveryCountry",
+    "DeliveryPostCode",
+}
 
 
 def _guid(value: str) -> str:
@@ -292,14 +302,19 @@ def _update_body(current: dict[str, Any], changes: dict[str, Any], resource: str
     return body
 
 
-def _business_value(value: Any) -> Any:
+def _guid_key(value: Any) -> Any:
+    """Compare GUID text without changing provider records or other business text."""
+    return value.lower() if isinstance(value, str) else value
+
+
+def _business_value(value: Any, field: str = "") -> Any:
     """Exclude provider audit metadata while preserving null versus empty business values."""
     audit = {"CreatedBy", "CreatedOn", "LastModifiedBy", "LastModifiedOn"}
     if isinstance(value, dict):
-        return {key: _business_value(item) for key, item in value.items() if key not in audit}
+        return {key: _business_value(item, key) for key, item in value.items() if key not in audit}
     if isinstance(value, list):
         return [_business_value(item) for item in value]
-    return value
+    return _guid_key(value) if field.endswith("Guid") else value
 
 
 def _matches_change(actual: Any, expected: Any, field: str | None = None) -> bool:
@@ -323,8 +338,11 @@ def _matches_change(actual: Any, expected: Any, field: str | None = None) -> boo
         if expected and all(isinstance(item, dict) and item.get("Guid") for item in expected):
             if not isinstance(actual, list) or len(actual) != len(expected):
                 return False
-            lookup = {item.get("Guid"): item for item in actual if isinstance(item, dict)}
-            return all(item["Guid"] in lookup and _matches_change(lookup[item["Guid"]], item) for item in expected)
+            lookup = {_guid_key(item.get("Guid")): item for item in actual if isinstance(item, dict)}
+            return all(
+                _guid_key(item["Guid"]) in lookup and _matches_change(lookup[_guid_key(item["Guid"])], item)
+                for item in expected
+            )
         return (
             isinstance(actual, list)
             and len(actual) == len(expected)
@@ -338,6 +356,8 @@ def _matches_change(actual: Any, expected: Any, field: str | None = None) -> boo
         match = re.fullmatch(r"/Date\((-?\d+)(?:[+-]\d{4})?\)/", actual)
         if match and re.match(r"\d{4}-\d{2}-\d{2}", expected):
             return datetime.fromtimestamp(int(match[1]) / 1000, tz=timezone.utc).date().isoformat() == expected[:10]
+    if field and field.endswith("Guid"):
+        return _guid_key(actual) == _guid_key(expected)
     return actual == expected
 
 
@@ -405,6 +425,18 @@ async def _verify_write(
         return ActionResult(data={key: accepted, "verification": verification})
     changes = copy.deepcopy(changes)
     allowed = set(allowed_changes or ())
+    default_address_unverified = False
+    contact = changes.get("DeliveryContact")
+    if resource == "SalesOrders" and isinstance(contact, dict):
+        # This is a write-only instruction, not a property returned by GET.
+        use_default = contact.pop("UseDefaultDeliveryAddress", False)
+        if use_default and contact.get("Guid") and _matches_change(saved.get("DeliveryContact"), contact):
+            # Unleashed ignores explicit address fields when taking the contact's
+            # default address. GET proves the contact, but not the address source.
+            default_address_unverified = True
+            allowed.update(DELIVERY_ADDRESS_FIELDS)
+            for field in DELIVERY_ADDRESS_FIELDS:
+                changes.pop(field, None)
     addition_ambiguous = False
     if (
         resource == "SalesShipments"
@@ -416,9 +448,11 @@ async def _verify_write(
         allowed.add("ShipmentStatusEnum")
     if added_line is not None and before is not None:
         existing = before.get("SalesOrderLines", [])
-        previous_guids = {line.get("Guid") for line in existing}
+        previous_guids = {_guid_key(line.get("Guid")) for line in existing}
         new_lines = [
-            line for line in saved.get("SalesOrderLines", []) if line.get("Guid") and line["Guid"] not in previous_guids
+            line
+            for line in saved.get("SalesOrderLines", [])
+            if line.get("Guid") and _guid_key(line["Guid"]) not in previous_guids
         ]
         if len(new_lines) == 1 and all(previous_guids):
             # POST can assign its own GUID. Prove exactly one new line appeared and
@@ -444,15 +478,22 @@ async def _verify_write(
             if field not in changes
             and field not in allowed
             and field not in audit
-            and (field not in saved or _business_value(before[field]) != _business_value(saved[field]))
+            and (field not in saved or _business_value(before[field], field) != _business_value(saved[field], field))
         ]
     mismatch = verification["requested_fields_not_saved"] or verification["unexpected_business_changes"]
-    verification["status"] = "mismatch" if mismatch else "verified"
+    verification["status"] = "mismatch" if mismatch else "unverified" if default_address_unverified else "verified"
     verification["message"] = (
         "Write accepted, but read-back differed. Review the saved record; do not automatically retry."
         if mismatch
         else "Write accepted and independently verified; audit metadata may change."
     )
+    if default_address_unverified:
+        verification["message"] = (
+            "Write accepted; default delivery-address selection cannot be independently verified from GET. "
+            "Review the returned delivery address; do not repeat the write."
+            if not mismatch
+            else verification["message"] + " Default delivery-address selection also remains unverified."
+        )
     return ActionResult(data={key: saved, "verification": verification})
 
 
@@ -915,7 +956,7 @@ async def _edit_order_line(
     target = None
     if operation != "add":
         line_guid = _guid(line_guid)
-        target = next((line for line in lines if line.get("Guid") == line_guid), None)
+        target = next((line for line in lines if _guid_key(line.get("Guid")) == line_guid), None)
         if target is None:
             return ActionError(message="No write sent: the line GUID does not belong to this order.")
         if target.get("LineType"):
@@ -924,7 +965,7 @@ async def _edit_order_line(
     params = {"serialBatch": serial_batch} if operation == "add" else None
     if operation == "add":
         body = copy.deepcopy(line_changes)
-        if body.get("Guid") and any(line.get("Guid") == body["Guid"] for line in lines):
+        if body.get("Guid") and any(_guid_key(line.get("Guid")) == _guid_key(body["Guid"]) for line in lines):
             return ActionError(message="No write sent: that line GUID already exists on this order.")
         if (body.get("SerialNumbers") or body.get("BatchNumbers")) and not serial_batch:
             return ActionError(message="No write sent: supplied tracking requires serial_batch=true.")
@@ -951,7 +992,7 @@ async def _edit_order_line(
         }
         expected_lines = [
             {**{k: v for k, v in _business_value(line).items() if k not in derived_line}, **line_changes}
-            if line.get("Guid") == line_guid
+            if _guid_key(line.get("Guid")) == line_guid
             else _business_value(line)
             for line in lines
         ]
@@ -959,7 +1000,7 @@ async def _edit_order_line(
         path += f"/{line_guid}"
     else:
         body = None
-        expected_lines = [_business_value(line) for line in lines if line.get("Guid") != line_guid]
+        expected_lines = [_business_value(line) for line in lines if _guid_key(line.get("Guid")) != line_guid]
         method = "DELETE"
         path += f"/{line_guid}"
     result = await _request(context, path, method=method, body=body, params=params)
@@ -1104,7 +1145,7 @@ def _validate_shipment(body: dict[str, Any], *, creating: bool = False) -> None:
     lines = body.get("SalesShipmentLines", [])
     if not lines:
         raise ValueError("At least one shipment line is required.")
-    identities = [line.get("Guid") for line in lines if line.get("Guid")]
+    identities = [_guid_key(line["Guid"]) for line in lines if line.get("Guid")]
     if len(identities) != len(set(identities)):
         raise ValueError("Shipment line GUIDs must be unique.")
     for line in lines:
@@ -1180,9 +1221,9 @@ async def _update_shipment(
         )
         if supplied_tracking and not serial_batch:
             return ActionError(message="No write sent: supplied tracking requires serial_batch=true.")
-        old_guids = {line.get("Guid") for line in current.get("SalesShipmentLines", [])}
+        old_guids = {_guid_key(line.get("Guid")) for line in current.get("SalesShipmentLines", [])}
         for line in changes["SalesShipmentLines"]:
-            if line.get("Guid") and line["Guid"] not in old_guids:
+            if line.get("Guid") and _guid_key(line["Guid"]) not in old_guids:
                 return ActionError(message="No write sent: a line GUID does not belong to this shipment.")
             # Do not silently recreate a retained line when the caller omitted its GUID.
             if not line.get("Guid") and any(

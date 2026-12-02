@@ -1,6 +1,6 @@
 {
   "name": "Unleashed",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "display_name": "Unleashed",
   "description": "Unleashed inventory, customer, pricing, sales order, fulfilment, invoice and quote integration.",
   "entry_point": "unleashed.py",
