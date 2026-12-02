@@ -620,14 +620,21 @@ def _mysql_cancel_on_timeout(conn: Any, connection_string: str, ca_file: Optiona
     except pymysql.err.OperationalError as error:
         if error.args[0] != 2013 or "timed out" not in str(error.args[-1]):
             raise
-        with contextlib.suppress(pymysql.err.MySQLError, OSError):
+        unit = "second" if timeout_seconds == 1 else "seconds"
+        try:
             limits = {"connect_timeout": 5, "read_timeout": 5, "write_timeout": 5}
             killer = pymysql.connect(**{**mysql_connect_params(connection_string, ca_file), **limits})
             try:
                 killer.cursor().execute("KILL QUERY %s", (thread_id,))
             finally:
                 killer.close()
-        unit = "second" if timeout_seconds == 1 else "seconds"
+        except (pymysql.err.MySQLError, OSError) as kill_error:
+            # e.g. the login is at max_user_connections, so the second connection is refused.
+            raise StatementTimeoutError(
+                f"the statement did not finish within {timeout_seconds} {unit}, and it could not be cancelled "
+                f"on the server ({describe_database_error(kill_error)}). It may keep running and holding locks "
+                "until it finishes, but nothing was committed."
+            ) from None
         raise StatementTimeoutError(
             f"the statement did not finish within {timeout_seconds} {unit} and was cancelled"
         ) from None

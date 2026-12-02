@@ -529,6 +529,23 @@ def test_mysql_lost_commit_reply_is_reported_as_unknown_not_cancelled():
     assert connect.call_count == 1  # no KILL QUERY: the statement itself had finished
 
 
+def test_mysql_timeout_reports_when_the_statement_could_not_be_cancelled():
+    conn, cursor = _mysql_conn()
+    timed_out = pymysql.err.OperationalError(2013, "Lost connection to MySQL server during query (timed out)")
+    cursor.execute.side_effect = [None] * 4 + [timed_out]
+    refused = pymysql.err.OperationalError(
+        1226, "User 'app' has exceeded the 'max_user_connections' resource (current value: 1)"
+    )
+    with patch.object(db_engines.pymysql, "connect", side_effect=[conn, refused]):
+        with pytest.raises(db_engines.StatementTimeoutError) as excinfo:
+            db_engines.run_write("mysql", "mysql://u:p@h/db", "UPDATE t SET a = 1 WHERE id = 1", None, 3)
+    message = str(excinfo.value)
+    assert "could not be cancelled on the server (1226: User 'app' has exceeded" in message
+    assert "nothing was committed" in message
+    assert "and was cancelled" not in message
+    conn.commit.assert_not_called()
+
+
 def test_mysql_other_connection_errors_are_not_treated_as_timeouts():
     conn, cursor = _mysql_conn()
     cursor.execute.side_effect = [None] * 4 + [pymysql.err.OperationalError(2013, "Lost connection to server")]

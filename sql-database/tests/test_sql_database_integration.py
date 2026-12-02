@@ -14,6 +14,7 @@ import contextlib
 import json
 import os
 import time
+from urllib.parse import urlsplit
 
 import psycopg
 import pymysql
@@ -672,12 +673,55 @@ async def test_mysql_runaway_write_is_cancelled_on_the_server(db):
     assert result.type == ResultType.ACTION_ERROR
     # MySQL has no server-side DML timeout, so the client cancels the statement;
     # MariaDB's max_statement_time stops it on the server.
-    assert "cancelled" in result.result.message or "max_statement_time" in result.result.message
+    assert "and was cancelled" in result.result.message or "max_statement_time" in result.result.message
     deadline = time.monotonic() + 5
     while _running_statements(connection_string, "SLEEP(30)") and time.monotonic() < deadline:
         time.sleep(0.2)
     assert _running_statements(connection_string, "SLEEP(30)") == 0
     assert _count(database_type, connection_string) == 3
+
+
+async def test_mysql_reports_a_timed_out_statement_it_could_not_cancel(db, sql_context):
+    database_type, connection_string, _ = db
+    if database_type != "mysql":
+        pytest.skip("MySQL client-side cancellation")
+    version = db_engines.run_query(database_type, connection_string, "SELECT VERSION() AS v", None, 1, 30)
+    if "mariadb" in version["rows"][0]["v"].lower():
+        pytest.skip("MariaDB's max_statement_time stops the statement on the server")
+    # A login allowed one connection cannot open the second connection KILL QUERY needs.
+    user = "'autohive_one_conn'@'%'"
+    _admin(
+        database_type,
+        connection_string,
+        [
+            f"DROP USER IF EXISTS {user}",
+            f"CREATE USER {user} IDENTIFIED BY 'Local-Test-Only-2' WITH MAX_USER_CONNECTIONS 1",
+            f"GRANT SELECT, UPDATE ON autohive_sqldb_test TO {user}",
+        ],
+    )
+    parts = urlsplit(connection_string)
+    limited = parts._replace(netloc=f"autohive_one_conn:Local-Test-Only-2@{parts.hostname}:{parts.port}").geturl()
+    try:
+        result = await sql_database.execute_action(
+            "execute",
+            {
+                "sql": "UPDATE autohive_sqldb_test SET name = 'runaway' WHERE id = 1 AND SLEEP(10) = 0",
+                "timeout_seconds": 1,
+            },
+            sql_context(database_type, limited, access_mode="read-write"),
+        )
+        assert result.type == ResultType.ACTION_ERROR
+        assert "could not be cancelled on the server" in result.result.message
+        assert "max_user_connections" in result.result.message
+        deadline = time.monotonic() + 15
+        while _running_statements(connection_string, "SLEEP(10)") and time.monotonic() < deadline:
+            time.sleep(0.2)
+        check = db_engines.run_query(
+            database_type, connection_string, "SELECT name FROM autohive_sqldb_test WHERE id = 1", None, 1, 30
+        )
+        assert check["rows"] == [{"name": "alpha"}]  # the statement ran on but was never committed
+    finally:
+        _admin(database_type, connection_string, [f"DROP USER IF EXISTS {user}"])
 
 
 async def test_execute_requires_where_clause(db):
