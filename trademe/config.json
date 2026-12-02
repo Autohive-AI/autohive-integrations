@@ -1,6 +1,6 @@
 {
     "name": "Trade Me for Sellers",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "display_name": "Trade Me for Sellers",
     "description": "Read Trade Me account details and seller listings in the sandbox or production environment.",
     "entry_point": "trademe.py",

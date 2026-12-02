@@ -5,7 +5,7 @@ from urllib.parse import unquote
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from autohive_integrations_sdk import FetchResponse, HTTPError
+from autohive_integrations_sdk import FetchResponse, HTTPError, RateLimitError
 from autohive_integrations_sdk.integration import ResultType
 
 from authorize_sandbox import exchange, save_credentials
@@ -112,16 +112,20 @@ async def test_owned_listing(mock_context):
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
-@pytest.mark.parametrize("raises", [False, True])
-async def test_safe_errors(status, raises, mock_context):
-    if raises:
-        mock_context.fetch.side_effect = HTTPError(status, "private-provider-data")
-    else:
-        mock_context.fetch.return_value = response({"ErrorDescription": "private-provider-data"}, status)
+async def test_safe_errors(status, mock_context):
+    headers = {"X-Private-Header": "private-header-data"}
+    mock_context.fetch.side_effect = (
+        RateLimitError(3600, 429, "private-provider-data", headers=headers)
+        if status == 429
+        else HTTPError(status, "private-provider-data", headers=headers)
+    )
     result = await trademe.execute_action("get_profile", {}, mock_context)
     assert result.type == ResultType.ACTION_ERROR
     assert "Trade Me" in result.result.message
     assert "private-provider-data" not in result.result.message
+    assert "private-header-data" not in result.result.message
+    if status == 429:
+        assert "rate limit" in result.result.message
 
 
 @pytest.mark.parametrize(
@@ -169,6 +173,7 @@ async def test_missing_credentials(field, mock_context):
     del mock_context.auth["credentials"][field]
     result = await trademe.execute_action("get_profile", {}, mock_context)
     assert result.type == ResultType.VALIDATION_ERROR
+    assert result.result["source"] == "auth"
     mock_context.fetch.assert_not_awaited()
 
 

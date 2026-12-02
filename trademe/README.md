@@ -116,10 +116,14 @@ key is then encoded for the Authorization header.
 
 ## Validation
 
+Install HiveUp with Python 3.13+ using the
+[Tooling local-build installation instructions](https://github.com/Autohive-AI/autohive-integrations-tooling#install-hiveup-from-a-local-build).
+Run these commands from the repository root. HiveUp uses isolated environments
+with this integration's dependencies. The validation command includes unit tests.
+
 ```powershell
-.venv/Scripts/python.exe -m pytest trademe/ -v
-.venv/Scripts/python.exe ../autohive-integrations-tooling/scripts/validate_integration.py trademe
-.venv/Scripts/python.exe ../autohive-integrations-tooling/scripts/check_code.py trademe
+hiveup validate --base-ref origin/master trademe
+hiveup test trademe
 ```
 
 Unit tests use mocked responses. Live tests use the SDK HTTP client and always
