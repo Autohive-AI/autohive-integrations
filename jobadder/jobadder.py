@@ -4,13 +4,43 @@ from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import aiohttp
-from autohive_integrations_sdk import ActionError, ActionHandler, ActionResult, ExecutionContext, Integration
+from autohive_integrations_sdk import ActionError, ActionHandler, ActionResult, ExecutionContext, HTTPError, Integration
 
 
 jobadder = Integration.load()
 
 MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 _DOWNLOAD_CHUNK_BYTES = 64 * 1024
+
+
+def _job_body(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Map supplied job fields, preserving explicit nulls, false and zero."""
+    fields = {
+        "jobTitle": ("job_title", inputs["job_title"]),
+        "companyId": ("company_id", inputs.get("company_id")),
+        "contactId": ("contact_id", inputs.get("contact_id")),
+        "jobDescription": ("job_description", inputs.get("job_description")),
+        "statusId": ("status_id", inputs.get("status_id")),
+        "userFavourite": ("user_favourite", inputs.get("user_favourite")),
+        "category": ("category", inputs.get("category")),
+        "location": ("location", inputs.get("location")),
+        "workplaceAddressId": ("workplace_address_id", inputs.get("workplace_address_id")),
+        "start": ("start", inputs.get("start")),
+        "duration": ("duration", inputs.get("duration")),
+        "workTypeId": ("work_type_id", inputs.get("work_type_id")),
+        "salary": ("salary", inputs.get("salary")),
+        "fee": ("fee", inputs.get("fee")),
+        "numberOfJobs": ("number_of_jobs", inputs.get("number_of_jobs")),
+        "source": ("source", inputs.get("source")),
+        "custom": ("custom_fields", inputs.get("custom_fields")),
+        "skillTags": ("skill_tags", inputs.get("skill_tags")),
+        "ownerUserId": ("owner_user_id", inputs.get("owner_user_id")),
+        "recruiterUserId": ("recruiter_user_ids", inputs.get("recruiter_user_ids")),
+        "workflowId": ("workflow_id", inputs.get("workflow_id")),
+        "workShift": ("work_shift", inputs.get("work_shift")),
+        "endDate": ("end_date", inputs.get("end_date")),
+    }
+    return {provider: value for provider, (field, value) in fields.items() if field in inputs}
 
 
 def get_api_base_url(context: ExecutionContext) -> str:
@@ -81,6 +111,25 @@ async def _fetch_get(
 
 def _boolean_query_value(value: bool | None) -> str | None:
     return str(value).lower() if value is not None else None
+
+
+def _json_headers(inputs: dict[str, Any]) -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if inputs.get("allow_duplicates"):
+        headers["X-Allow-Duplicates"] = inputs["allow_duplicates"]
+    return headers
+
+
+def _update_action_error(exc: Exception) -> ActionError:
+    """Expose JobAdder's duplicate override code from update conflicts."""
+    if isinstance(exc, HTTPError) and exc.status == 409:
+        override_code = next(
+            (value for name, value in exc.headers.items() if name.lower() == "x-allow-duplicates"),
+            None,
+        )
+        if override_code:
+            return ActionError(message=f"{exc}. Retry with allow_duplicates={override_code} if intended.")
+    return ActionError(message=str(exc))
 
 
 def _date_range(start: str | None, end: str | None) -> list[str] | None:
@@ -306,6 +355,25 @@ class GetJobAction(ActionHandler):
             return ActionError(message=str(exc))
 
 
+@jobadder.action("list_job_ads")
+class ListJobAdsAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(context, "/jobads", "job_ads", _pagination(inputs))
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("get_job_ad")
+class GetJobAdAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(f"{get_api_base_url(context)}/jobads/{inputs['ad_id']}", method="GET")
+            return ActionResult(data={"job_ad": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
 @jobadder.action("list_candidates")
 class ListCandidatesAction(ActionHandler):
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
@@ -343,6 +411,102 @@ class GetCandidateAction(ActionHandler):
                 f"{get_api_base_url(context)}/candidates/{inputs['candidate_id']}", method="GET"
             )
             return ActionResult(data={"candidate": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("update_candidate")
+class UpdateCandidateAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            fields = {
+                "firstName": ("first_name", inputs.get("first_name")),
+                "lastName": ("last_name", inputs.get("last_name")),
+                "email": ("email", inputs.get("email")),
+                "phone": ("phone", inputs.get("phone")),
+                "mobile": ("mobile", inputs.get("mobile")),
+                "salutation": ("salutation", inputs.get("salutation")),
+                "statusId": ("status_id", inputs.get("status_id")),
+                "rating": ("rating", inputs.get("rating")),
+                "seeking": ("seeking", inputs.get("seeking")),
+                "social": ("social", inputs.get("social")),
+                "address": ("address", inputs.get("address")),
+                "skillTags": ("skill_tags", inputs.get("skill_tags")),
+                "customSkills": ("custom_skills", inputs.get("custom_skills")),
+                "dateOfBirth": ("date_of_birth", inputs.get("date_of_birth")),
+                "emergencyContact": ("emergency_contact", inputs.get("emergency_contact")),
+                "emergencyPhone": ("emergency_phone", inputs.get("emergency_phone")),
+                "employment": ("employment", inputs.get("employment")),
+                "availability": ("availability", inputs.get("availability")),
+                "education": ("education", inputs.get("education")),
+                "custom": ("custom_fields", inputs.get("custom_fields")),
+                "recruiterUserId": ("recruiter_user_ids", inputs.get("recruiter_user_ids")),
+                "summary": ("summary", inputs.get("summary")),
+                "unsubscribed": ("unsubscribed", inputs.get("unsubscribed")),
+            }
+            body = {
+                provider_field: value
+                for provider_field, (input_field, value) in fields.items()
+                if input_field in inputs
+            }
+            if not body:
+                return ActionError(message="Provide at least one candidate field to update.")
+
+            await context.fetch(
+                f"{get_api_base_url(context)}/candidates/{inputs['candidate_id']}",
+                method="PUT",
+                headers=_json_headers(inputs),
+                json=body,
+            )
+            return ActionResult(data={"updated": True, "candidate_id": inputs["candidate_id"]})
+        except Exception as exc:
+            return _update_action_error(exc)
+
+
+@jobadder.action("list_candidate_statuses")
+class ListCandidateStatusesAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            params = {
+                key: value
+                for key, value in {
+                    "StatusId": inputs.get("status_ids"),
+                    "Name": inputs.get("name"),
+                    "Active": _boolean_query_value(inputs.get("active")),
+                    "Default": _boolean_query_value(inputs.get("default")),
+                }.items()
+                if value is not None
+            }
+            return await _fetch_list(context, "/candidates/lists/status", "statuses", params)
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("set_candidate_status")
+class SetCandidateStatusAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            body: dict[str, Any] = {"statusId": inputs["status_id"]}
+            note = {}
+            if "note_type" in inputs:
+                note["type"] = inputs.get("note_type")
+            if "note_text" in inputs:
+                note["text"] = inputs.get("note_text")
+            if note:
+                body["note"] = note
+            await context.fetch(
+                f"{get_api_base_url(context)}/candidates/{inputs['candidate_id']}/status",
+                method="PUT",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(
+                data={
+                    "updated": True,
+                    "candidate_id": inputs["candidate_id"],
+                    "status_id": inputs["status_id"],
+                }
+            )
         except Exception as exc:
             return ActionError(message=str(exc))
 
@@ -398,6 +562,97 @@ class GetContactAction(ActionHandler):
         try:
             response = await context.fetch(f"{get_api_base_url(context)}/contacts/{inputs['contact_id']}", method="GET")
             return ActionResult(data={"contact": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("update_contact")
+class UpdateContactAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            fields = {
+                "companyId": ("company_id", inputs.get("company_id")),
+                "firstName": ("first_name", inputs.get("first_name")),
+                "lastName": ("last_name", inputs.get("last_name")),
+                "email": ("email", inputs.get("email")),
+                "phone": ("phone", inputs.get("phone")),
+                "mobile": ("mobile", inputs.get("mobile")),
+                "salutation": ("salutation", inputs.get("salutation")),
+                "position": ("position", inputs.get("position")),
+                "statusId": ("status_id", inputs.get("status_id")),
+                "recruiterUserId": ("recruiter_user_ids", inputs.get("recruiter_user_ids")),
+                "ownerUserId": ("owner_user_id", inputs.get("owner_user_id")),
+                "reportsToContactId": ("reports_to_contact_id", inputs.get("reports_to_contact_id")),
+                "officeAddressId": ("office_address_id", inputs.get("office_address_id")),
+                "otherEmail": ("other_emails", inputs.get("other_emails")),
+                "social": ("social", inputs.get("social")),
+                "summary": ("summary", inputs.get("summary")),
+                "unsubscribed": ("unsubscribed", inputs.get("unsubscribed")),
+                "custom": ("custom_fields", inputs.get("custom_fields")),
+            }
+            body = {
+                provider_field: value
+                for provider_field, (input_field, value) in fields.items()
+                if input_field in inputs
+            }
+            if not body:
+                return ActionError(message="Provide at least one contact field to update.")
+
+            await context.fetch(
+                f"{get_api_base_url(context)}/contacts/{inputs['contact_id']}",
+                method="PUT",
+                headers=_json_headers(inputs),
+                json=body,
+            )
+            return ActionResult(data={"updated": True, "contact_id": inputs["contact_id"]})
+        except Exception as exc:
+            return _update_action_error(exc)
+
+
+@jobadder.action("list_contact_statuses")
+class ListContactStatusesAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            params = {
+                key: value
+                for key, value in {
+                    "StatusId": inputs.get("status_ids"),
+                    "Name": inputs.get("name"),
+                    "Active": _boolean_query_value(inputs.get("active")),
+                    "Default": _boolean_query_value(inputs.get("default")),
+                }.items()
+                if value is not None
+            }
+            return await _fetch_list(context, "/contacts/lists/status", "statuses", params)
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("set_contact_status")
+class SetContactStatusAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            body: dict[str, Any] = {"statusId": inputs["status_id"]}
+            note = {}
+            if "note_type" in inputs:
+                note["type"] = inputs.get("note_type")
+            if "note_text" in inputs:
+                note["text"] = inputs.get("note_text")
+            if note:
+                body["note"] = note
+            await context.fetch(
+                f"{get_api_base_url(context)}/contacts/{inputs['contact_id']}/status",
+                method="PUT",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(
+                data={
+                    "updated": True,
+                    "contact_id": inputs["contact_id"],
+                    "status_id": inputs["status_id"],
+                }
+            )
         except Exception as exc:
             return ActionError(message=str(exc))
 
@@ -1295,5 +1550,220 @@ class GetPlacementAction(ActionHandler):
                 f"{get_api_base_url(context)}/placements/{inputs['placement_id']}", method="GET"
             )
             return ActionResult(data={"placement": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("create_job")
+class CreateJobAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs",
+                method="POST",
+                headers={"Content-Type": "application/json"},
+                json=_job_body(inputs),
+            )
+            return ActionResult(data={"job": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("update_job")
+class UpdateJobAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}",
+                method="PUT",
+                headers={"Content-Type": "application/json"},
+                json=_job_body(inputs),
+            )
+            return ActionResult(data={"updated": True, "job_id": inputs["job_id"]})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("set_job_status")
+class SetJobStatusAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            body: dict[str, Any] = {"statusId": inputs["status_id"]}
+            note = {}
+            if "note_type" in inputs:
+                note["type"] = inputs.get("note_type")
+            if "note_text" in inputs:
+                note["text"] = inputs.get("note_text")
+            if note:
+                body["note"] = note
+            await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/status",
+                method="PUT",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(data={"updated": True, "job_id": inputs["job_id"], "status_id": inputs["status_id"]})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("submit_candidate_to_evergreen_job")
+class SubmitCandidateToEvergreenJobAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            fields = {
+                "firstName": ("first_name", inputs["first_name"]),
+                "lastName": ("last_name", inputs["last_name"]),
+                "email": ("email", inputs["email"]),
+                "source": ("source", inputs.get("source")),
+                "salutation": ("salutation", inputs.get("salutation")),
+                "phone": ("phone", inputs.get("phone")),
+                "mobile": ("mobile", inputs.get("mobile")),
+                "address": ("address", inputs.get("address")),
+                "social": ("social", inputs.get("social")),
+                "employment": ("employment", inputs.get("employment")),
+                "availability": ("availability", inputs.get("availability")),
+                "education": ("education", inputs.get("education")),
+                "skillTags": ("skill_tags", inputs.get("skill_tags")),
+                "screening": ("screening", inputs.get("screening")),
+                "custom": ("custom_fields", inputs.get("custom_fields")),
+            }
+            body = {provider: value for provider, (field, value) in fields.items() if field in inputs}
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/applications/submit",
+                method="POST",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(data={"application": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_job_invoices")
+class ListJobInvoicesAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/invoices", method="GET"
+            )
+            # Unlike other lists, this endpoint returns {job, invoices}, not {items}.
+            payload = response.data
+            return ActionResult(data={"job": payload.get("job") or {}, "invoices": payload.get("invoices") or []})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("get_job_invoice")
+class GetJobInvoiceAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/invoices/{inputs['invoice_id']}", method="GET"
+            )
+            # Preserve the provider's invoice, job and links together.
+            return ActionResult(data={"invoice": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_job_sources")
+class ListJobSourcesAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(context, "/jobs/lists/source", "sources", {"name": inputs.get("name")})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("get_job_activity")
+class GetJobActivityAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/activities/{inputs['activity_id']}", method="GET"
+            )
+            return ActionResult(data={"activity": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_job_activity_settings")
+class ListJobActivitySettingsAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(context, "/jobs/activitysettings", "activity_settings")
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("get_job_activity_setting")
+class GetJobActivitySettingAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/activitysettings/{inputs['setting_id']}", method="GET"
+            )
+            return ActionResult(data={"activity_setting": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("create_job_task")
+class CreateJobTaskAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            fields = {
+                "title": ("title", inputs["title"]),
+                "assignees": ("assignee_user_ids", inputs["assignee_user_ids"]),
+                "startAt": ("start_at", inputs.get("start_at")),
+                "endAt": ("end_at", inputs.get("end_at")),
+                "allDay": ("all_day", inputs.get("all_day")),
+                "priority": ("priority", inputs.get("priority")),
+                "candidates": ("candidate_ids", inputs.get("candidate_ids")),
+                "jobs": ("job_ids", inputs.get("job_ids")),
+                "placements": ("placement_ids", inputs.get("placement_ids")),
+                "companies": ("company_ids", inputs.get("company_ids")),
+                "contacts": ("contact_ids", inputs.get("contact_ids")),
+                "applications": ("application_ids", inputs.get("application_ids")),
+            }
+            body = {provider: value for provider, (field, value) in fields.items() if field in inputs}
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/usertasks",
+                method="POST",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(data={"task": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("get_job_task")
+class GetJobTaskAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobs/{inputs['job_id']}/usertasks/{inputs['task_id']}", method="GET"
+            )
+            return ActionResult(data={"task": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_job_custom_fields")
+class ListJobCustomFieldsAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(context, "/jobs/fields/custom", "custom_fields")
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_deleted_jobs")
+class ListDeletedJobsAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(context, "/jobs/deleted", "jobs")
         except Exception as exc:
             return ActionError(message=str(exc))

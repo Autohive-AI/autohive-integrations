@@ -155,6 +155,178 @@ async def test_upload_file(mock_context):
 
 
 @pytest.mark.asyncio
+async def test_upload_sharepoint_file_targets_library_and_prevents_overwrite(mock_context):
+    payload = b"report\x00\xff"
+    response = {"id": "file1", "webUrl": "https://example.sharepoint.com/Reports/report.pdf", "size": len(payload)}
+    mock_context.fetch = make_fetch(response)
+    inputs = make_file_input(payload, "quarter #1.pdf", "application/pdf") | {
+        "drive_id": "b!library",
+        "folder_path": "Team Reports/2026",
+    }
+
+    result = await microsoft365.execute_action("upload_sharepoint_file", inputs, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert result.result.data == response
+    mock_context.fetch.assert_awaited_once_with(
+        "https://graph.microsoft.com/v1.0/drives/b%21library/root:/Team%20Reports/2026/"
+        "quarter%20%231.pdf:/content?@microsoft.graph.conflictBehavior=fail",
+        method="PUT",
+        data=payload,
+        headers={"Content-Type": "application/pdf"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_upload_sharepoint_file_requires_library_id(mock_context):
+    result = await microsoft365.execute_action("upload_sharepoint_file", make_file_input(), mock_context)
+
+    assert result.type == ResultType.VALIDATION_ERROR
+    mock_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_sharepoint_site_returns_operation_from_accepted_response(mock_context):
+    base_url = "https://graph.microsoft.com/beta/sites"
+    web_url = "https://example.sharepoint.com/sites/monkeytoe"
+    mock_context.fetch.return_value = FetchResponse(
+        status=202,
+        headers={"location": f"{base_url}/getOperationStatus(operationId='abc%3D')"},
+        data=None,
+    )
+    result = await microsoft365.execute_action(
+        "create_sharepoint_site",
+        {"name": "Monkeytoe", "web_url": web_url, "template": "sitepagepublishing"},
+        mock_context,
+    )
+
+    assert result.result.data == {"operation_id": "abc=", "web_url": web_url}
+    mock_context.fetch.assert_awaited_once_with(
+        base_url,
+        method="POST",
+        json={
+            "name": "Monkeytoe",
+            "webUrl": web_url,
+            "template": "sitepagepublishing",
+            "locale": "en-US",
+            "shareByEmailEnabled": False,
+        },
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("headers", [{}, {"Location": "https://other.example/getOperationStatus(operationId='abc')"}])
+async def test_create_sharepoint_site_reports_unusable_operation_location(mock_context, headers):
+    mock_context.fetch.return_value = FetchResponse(status=202, headers=headers, data=None)
+
+    result = await microsoft365.execute_action(
+        "create_sharepoint_site",
+        {"name": "Test", "web_url": "https://example.sharepoint.com/sites/test", "template": "sts"},
+        mock_context,
+    )
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert "Graph accepted site creation" in result.result.message
+    mock_context.fetch.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status,error", [("running", None), ("failed", {"code": "siteExists", "message": "Site exists"})]
+)
+async def test_get_sharepoint_site_creation_status_preserves_operation_error(mock_context, status, error):
+    mock_context.fetch = make_fetch({"status": status, "error": error})
+
+    result = await microsoft365.execute_action(
+        "get_sharepoint_site_creation_status", {"operation_id": "abc="}, mock_context
+    )
+
+    assert result.result.data == {"status": status, "site_id": None, "error": error}
+
+
+@pytest.mark.asyncio
+async def test_sharepoint_site_provisioning_workflow(mock_context):
+    operation_url = "https://graph.microsoft.com/beta/sites/getOperationStatus(operationId='abc%3D')"
+    site_id = "example.sharepoint.com,site,web"
+    mock_context.fetch.side_effect = [
+        FetchResponse(status=202, headers={"Location": operation_url}, data=None),
+        FetchResponse(status=200, headers={}, data={"status": "running", "error": None}),
+        FetchResponse(status=200, headers={}, data={"status": "succeeded", "resourceId": site_id}),
+        FetchResponse(status=200, headers={}, data={"value": [{"id": "drive1", "name": "Documents"}]}),
+    ]
+
+    created = await microsoft365.execute_action(
+        "create_sharepoint_site",
+        {"name": "Test", "web_url": "https://example.sharepoint.com/sites/test", "template": "sts"},
+        mock_context,
+    )
+    status_input = {"operation_id": created.result.data["operation_id"]}
+    pending = await microsoft365.execute_action("get_sharepoint_site_creation_status", status_input, mock_context)
+    assert pending.result.data["status"] == "running"
+    ready = await microsoft365.execute_action("get_sharepoint_site_creation_status", status_input, mock_context)
+    assert ready.result.data["status"] == "succeeded"
+    libraries = await microsoft365.execute_action(
+        "list_sharepoint_libraries", {"site_id": ready.result.data["site_id"]}, mock_context
+    )
+
+    assert libraries.result.data["libraries"][0]["id"] == "drive1"
+    assert [call.args[0] for call in mock_context.fetch.await_args_list] == [
+        "https://graph.microsoft.com/beta/sites",
+        operation_url,
+        operation_url,
+        "https://graph.microsoft.com/v1.0/sites/example.sharepoint.com%2Csite%2Cweb/drives",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "action,inputs,http_status,code,message",
+    [
+        ("get_sharepoint_site_creation_status", {"operation_id": "abc="}, 403, "accessDenied", "Access denied"),
+        (
+            "create_sharepoint_folder",
+            {"drive_id": "drive", "name": "Reports"},
+            409,
+            "nameAlreadyExists",
+            "Folder exists",
+        ),
+        ("upload_sharepoint_file", {"drive_id": "drive", **make_file_input()}, 409, "nameAlreadyExists", "File exists"),
+    ],
+)
+async def test_sharepoint_actions_preserve_graph_failure_message(
+    mock_context, action, inputs, http_status, code, message
+):
+    mock_context.fetch.return_value = FetchResponse(
+        status=http_status, headers={}, data={"error": {"code": code, "message": message}}
+    )
+
+    result = await microsoft365.execute_action(action, inputs, mock_context)
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert message in result.result.message
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parent_id,endpoint", [(None, "root"), ("parent#1", "items/parent%231")])
+async def test_create_sharepoint_folder(mock_context, parent_id, endpoint):
+    response = {"id": "folder1", "name": "Reports", "webUrl": "https://example.sharepoint.com/Reports"}
+    mock_context.fetch = make_fetch(response)
+    inputs = {"drive_id": "b!library", "name": "Reports"}
+    if parent_id:
+        inputs["parent_folder_id"] = parent_id
+
+    result = await microsoft365.execute_action("create_sharepoint_folder", inputs, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert result.result.data == response
+    mock_context.fetch.assert_awaited_once_with(
+        f"https://graph.microsoft.com/v1.0/drives/b%21library/{endpoint}/children",
+        method="POST",
+        json={"name": "Reports", "folder": {}, "@microsoft.graph.conflictBehavior": "fail"},
+    )
+
+
+@pytest.mark.asyncio
 async def test_upload_file_uses_folder_path_and_encodes_name(mock_context):
     mock_context.fetch = make_fetch({"id": "file1", "webUrl": "https://onedrive.com/f1", "size": 100})
     inputs = make_file_input(name="my report.txt") | {"folder_path": "/Reports/2026"}
@@ -1319,6 +1491,105 @@ async def test_read_onedrive_uses_current_graph_pdf_conversion_extensions(mock_c
 
 
 @pytest.mark.asyncio
+async def test_read_onedrive_file_content_returns_the_graph_download_url(mock_context):
+    metadata = {
+        "id": "f1",
+        "name": "readme.txt",
+        "size": 11,
+        "file": {"mimeType": "text/plain"},
+        "webUrl": "https://od.com/f1",
+        "@microsoft.graph.downloadUrl": "https://download.example/f1",
+    }
+    mock_context.fetch = make_fetch(metadata)
+    with patch("microsoft365.microsoft365._fetch_binary", new=AsyncMock(return_value=b"hello world")):
+        result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert result.result.data["metadata"]["downloadUrl"] == "https://download.example/f1"
+    assert result.result.data["file"]["content"] == base64.b64encode(b"hello world").decode("ascii")
+    selected = mock_context.fetch.await_args.kwargs["params"]["$select"].split(",")
+    assert "content.downloadUrl" in selected
+
+
+@pytest.mark.asyncio
+async def test_read_onedrive_file_content_without_a_graph_download_url_returns_an_empty_url(mock_context):
+    metadata = {"id": "f1", "name": "readme.txt", "size": 11, "file": {"mimeType": "text/plain"}}
+    mock_context.fetch = make_fetch(metadata)
+    with patch("microsoft365.microsoft365._fetch_binary", new=AsyncMock(return_value=b"hello world")):
+        result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert result.result.data["metadata"]["downloadUrl"] == ""
+    assert "file" in result.result.data
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["video.mp4", "big report.docx"])
+async def test_read_onedrive_large_file_returns_only_the_download_url(mock_context, name):
+    metadata = {
+        "id": "f1",
+        "name": name,
+        "size": 4_000_001,
+        "file": {"mimeType": "application/octet-stream"},
+        "@microsoft.graph.downloadUrl": "https://download.example/f1",
+    }
+    mock_context.fetch = make_fetch(metadata)
+    binary_fetch = AsyncMock()
+    with patch("microsoft365.microsoft365._fetch_binary", new=binary_fetch):
+        result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert "file" not in result.result.data
+    assert result.result.data["metadata"]["downloadUrl"] == "https://download.example/f1"
+    assert result.result.data["metadata"]["convertedToPdf"] is False
+    binary_fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_read_onedrive_file_at_the_size_limit_is_returned(mock_context):
+    metadata = {"id": "f1", "name": "data.bin", "size": 4_000_000, "file": {"mimeType": "application/octet-stream"}}
+    mock_context.fetch = make_fetch(metadata)
+    with patch("microsoft365.microsoft365._fetch_binary", new=AsyncMock(return_value=b"x" * 4_000_000)):
+        result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert result.result.data["file"]["name"] == "data.bin"
+
+
+@pytest.mark.asyncio
+async def test_read_onedrive_pdf_conversion_larger_than_the_limit_returns_only_the_download_url(mock_context):
+    metadata = {
+        "id": "f1",
+        "name": "slides.pptx",
+        "size": 1_500_000,
+        "file": {"mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+        "@microsoft.graph.downloadUrl": "https://download.example/f1",
+    }
+    mock_context.fetch = make_fetch(metadata)
+    with patch("microsoft365.microsoft365._fetch_binary", new=AsyncMock(return_value=b"%PDF" + b"x" * 4_000_000)):
+        result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert "file" not in result.result.data
+    assert result.result.data["metadata"]["downloadUrl"] == "https://download.example/f1"
+    assert result.result.data["metadata"]["convertedToPdf"] is False
+
+
+@pytest.mark.asyncio
+async def test_read_onedrive_large_file_without_a_download_url_is_an_error(mock_context):
+    metadata = {"id": "f1", "name": "video.mp4", "size": 9_000_000, "file": {"mimeType": "video/mp4"}}
+    mock_context.fetch = make_fetch(metadata)
+    binary_fetch = AsyncMock()
+    with patch("microsoft365.microsoft365._fetch_binary", new=binary_fetch):
+        result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert "9000000 bytes" in result.result.message
+    assert "no download URL" in result.result.message
+    binary_fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_read_onedrive_file_content_error(mock_context):
     mock_context.fetch = AsyncMock(side_effect=Exception("err"))
     result = await microsoft365.execute_action("read_onedrive_file_content", {"file_id": "f1"}, mock_context)
@@ -2074,6 +2345,24 @@ async def test_search_sharepoint_documents(mock_context):
 
 
 @pytest.mark.asyncio
+async def test_search_sharepoint_documents_searches_known_library_directly(mock_context):
+    mock_context.fetch = make_fetch({"value": [{"id": "f1", "name": "report.pdf", "file": {}}]})
+
+    result = await microsoft365.execute_action(
+        "search_sharepoint_documents",
+        {"site_id": "s1", "drive_id": "b!d1", "query": "report"},
+        mock_context,
+    )
+
+    assert result.result.data["files"][0]["id"] == "f1"
+    assert result.result.data["files"][0]["drive_id"] == "b!d1"
+    assert mock_context.fetch.await_count == 1
+    assert mock_context.fetch.call_args.args[0] == (
+        "https://graph.microsoft.com/v1.0/drives/b%21d1/root/search(q='report')"
+    )
+
+
+@pytest.mark.asyncio
 async def test_search_sharepoint_documents_applies_limit_after_filtering_folders(mock_context):
     drives = {"value": [{"id": "d1", "name": "Docs"}]}
     first_page = {
@@ -2150,6 +2439,32 @@ async def test_read_sharepoint_document(mock_context):
         )
     assert result.type != ResultType.ACTION_ERROR
     assert result.result.data["file"]["name"] == "readme.txt"
+
+
+@pytest.mark.asyncio
+async def test_read_sharepoint_large_document_returns_only_the_download_url(mock_context):
+    metadata = {
+        "id": "f1",
+        "name": "site plan.pdf",
+        "size": 8_000_000,
+        "file": {"mimeType": "application/pdf"},
+        "@microsoft.graph.downloadUrl": "https://download.example/f1",
+    }
+    mock_context.fetch = make_fetch(metadata)
+    binary_fetch = AsyncMock()
+    with patch("microsoft365.microsoft365._fetch_binary", new=binary_fetch):
+        result = await microsoft365.execute_action(
+            "read_sharepoint_document",
+            {"site_id": "s1", "file_id": "f1", "drive_id": "d1"},
+            mock_context,
+        )
+
+    assert result.type != ResultType.ACTION_ERROR
+    assert "file" not in result.result.data
+    assert result.result.data["metadata"]["downloadUrl"] == "https://download.example/f1"
+    assert result.result.data["metadata"]["site_id"] == "s1"
+    assert result.result.data["metadata"]["drive_id"] == "d1"
+    binary_fetch.assert_not_awaited()
 
 
 @pytest.mark.asyncio

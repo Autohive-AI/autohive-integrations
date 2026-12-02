@@ -7,17 +7,20 @@ the corresponding JOBADDER_TEST_*_ID value.
 Run safely with:
     pytest jobadder/tests/test_jobadder_integration.py -m "integration and not destructive"
 
-The six write actions are intentionally excluded because JobAdder has no delete
+Write actions are intentionally excluded because JobAdder has no general delete
 endpoint for reliably cleaning up candidates, applications, candidate attachments,
-or job attachments created by tests, and attachment updates cannot be safely restored.
+or job attachments created by tests. Profile, status, and attachment updates also
+cannot be safely restored without mutating persistent customer data.
+Job writes and task creation are also excluded because they cannot be reliably
+restored here.
 """
 
 import asyncio
 import base64
-from unittest.mock import AsyncMock
 
 import pytest
-from autohive_integrations_sdk import FetchResponse
+import pytest_asyncio
+from autohive_integrations_sdk import ExecutionContext
 from autohive_integrations_sdk.integration import ResultType
 
 from jobadder.jobadder import jobadder
@@ -40,34 +43,19 @@ def require_integer_id(value: str | None, variable_name: str) -> int:
         pytest.fail(f"{variable_name} must be an integer")
 
 
-@pytest.fixture
-def live_context(env_credentials, make_context):
+@pytest_asyncio.fixture
+async def live_context(env_credentials):
     access_token = env_credentials("JOBADDER_ACCESS_TOKEN")
     api_url = env_credentials("JOBADDER_API_URL")
     if not access_token or not api_url:
         pytest.skip("JOBADDER_ACCESS_TOKEN and JOBADDER_API_URL are required")
 
-    import aiohttp
-
-    async def real_fetch(url, *, method="GET", json=None, headers=None, params=None, **kwargs):
-        merged_headers = dict(headers or {})
-        merged_headers["Authorization"] = f"Bearer {access_token}"
-        async with aiohttp.ClientSession() as session:
-            async with session.request(method, url, json=json, headers=merged_headers, params=params) as response:
-                data = await response.json(content_type=None)
-                if response.status >= 400:
-                    raise RuntimeError(f"JobAdder returned HTTP {response.status}: {data}")
-                return FetchResponse(status=response.status, headers=dict(response.headers), data=data)
-
-    context = make_context(
-        auth={
-            "auth_type": "PlatformOauth2",
-            "credentials": {"access_token": access_token},
-        }
-    )
-    context.fetch = AsyncMock(side_effect=real_fetch)
-    context.metadata = {"api": api_url}
-    return context
+    auth = {
+        "auth_type": "PlatformOauth2",
+        "credentials": {"access_token": access_token},
+    }
+    async with ExecutionContext(auth=auth, metadata={"api": api_url}) as context:
+        yield context
 
 
 @pytest.fixture
@@ -80,6 +68,8 @@ def resource_ids(env_credentials):
         "note": env_credentials("JOBADDER_TEST_NOTE_ID"),
         "application": env_credentials("JOBADDER_TEST_APPLICATION_ID"),
         "placement": env_credentials("JOBADDER_TEST_PLACEMENT_ID"),
+        "job_activity": env_credentials("JOBADDER_TEST_JOB_ACTIVITY_ID"),
+        "job_task": env_credentials("JOBADDER_TEST_JOB_TASK_ID"),
     }
 
 
@@ -100,6 +90,26 @@ class TestCurrentUser:
         assert result.type == ResultType.ACTION
         assert isinstance(result.result.data["user"], dict)
         assert "userId" in result.result.data["user"]
+
+
+class TestJobAds:
+    async def test_list_job_ads_count_only(self, live_context):
+        result = await jobadder.execute_action("list_job_ads", {"limit": 0}, live_context)
+
+        assert_list_result(result, "job_ads", max_items=0)
+
+    async def test_get_ad_returned_by_list(self, live_context):
+        listed = await jobadder.execute_action("list_job_ads", {"limit": 1}, live_context)
+        assert_list_result(listed, "job_ads", max_items=1)
+        ads = listed.result.data["job_ads"]
+        if not ads:
+            pytest.skip("The JobAdder test account has no job ads")
+
+        ad_id = ads[0]["adId"]
+        result = await jobadder.execute_action("get_job_ad", {"ad_id": ad_id}, live_context)
+
+        assert result.type == ResultType.ACTION
+        assert result.result.data["job_ad"]["adId"] == ad_id
 
 
 class TestJobs:
@@ -146,6 +156,59 @@ class TestJobs:
         assert base64.b64decode(file["content"], validate=True)
 
 
+class TestAdditionalJobReads:
+    @pytest.mark.parametrize(
+        "action,key",
+        [
+            ("list_job_sources", "sources"),
+            ("list_job_activity_settings", "activity_settings"),
+            ("list_job_custom_fields", "custom_fields"),
+            ("list_deleted_jobs", "jobs"),
+        ],
+    )
+    async def test_unpaginated_job_lists(self, live_context, action, key):
+        result = await jobadder.execute_action(action, {}, live_context)
+        assert_list_result(result, key, max_items=None)
+
+    async def test_get_job_activity_setting(self, live_context):
+        listed = await jobadder.execute_action("list_job_activity_settings", {}, live_context)
+        assert listed.type == ResultType.ACTION
+        settings = listed.result.data["activity_settings"]
+        if not settings:
+            pytest.skip("The account has no job activity settings")
+        setting_id = settings[0]["settingId"]
+        result = await jobadder.execute_action("get_job_activity_setting", {"setting_id": setting_id}, live_context)
+        assert result.type == ResultType.ACTION
+        assert result.result.data["activity_setting"]["settingId"] == setting_id
+
+    async def test_get_job_activity(self, live_context, resource_ids):
+        job_id = require_integer_id(resource_ids["job"], "JOBADDER_TEST_JOB_ID")
+        if resource_ids["job_activity"]:
+            activity_id = require_integer_id(resource_ids["job_activity"], "JOBADDER_TEST_JOB_ACTIVITY_ID")
+        else:
+            listed = await jobadder.execute_action("list_job_activities", {"job_id": job_id}, live_context)
+            assert listed.type == ResultType.ACTION
+            activities = listed.result.data["activities"]
+            if not activities:
+                pytest.skip(
+                    "The configured job has no structured activities; create a sandbox activity or set "
+                    "JOBADDER_TEST_JOB_ACTIVITY_ID for an activity on JOBADDER_TEST_JOB_ID"
+                )
+            activity_id = activities[0]["activityId"]
+        result = await jobadder.execute_action(
+            "get_job_activity", {"job_id": job_id, "activity_id": activity_id}, live_context
+        )
+        assert result.type == ResultType.ACTION
+        assert result.result.data["activity"]["activityId"] == activity_id
+
+    async def test_get_job_task(self, live_context, resource_ids):
+        job_id = require_integer_id(resource_ids["job"], "JOBADDER_TEST_JOB_ID")
+        task_id = require_integer_id(resource_ids["job_task"], "JOBADDER_TEST_JOB_TASK_ID")
+        result = await jobadder.execute_action("get_job_task", {"job_id": job_id, "task_id": task_id}, live_context)
+        assert result.type == ResultType.ACTION
+        assert result.result.data["task"]["taskId"] == task_id
+
+
 class TestCandidates:
     async def test_list_candidates(self, live_context):
         result = await jobadder.execute_action("list_candidates", {"limit": 2}, live_context)
@@ -157,6 +220,10 @@ class TestCandidates:
 
         assert result.type == ResultType.ACTION
         assert result.result.data["candidate"]["candidateId"] == candidate_id
+
+    async def test_list_candidate_statuses(self, live_context):
+        result = await jobadder.execute_action("list_candidate_statuses", {}, live_context)
+        assert_list_result(result, "statuses", max_items=None)
 
     async def test_list_candidate_attachment_categories(self, live_context):
         result = await jobadder.execute_action("list_candidate_attachment_categories", {}, live_context)
@@ -216,6 +283,10 @@ class TestContactsAndActivities:
 
         assert result.type == ResultType.ACTION
         assert result.result.data["contact"]["contactId"] == contact_id
+
+    async def test_list_contact_statuses(self, live_context):
+        result = await jobadder.execute_action("list_contact_statuses", {}, live_context)
+        assert_list_result(result, "statuses", max_items=None)
 
     async def test_list_contact_notes(self, live_context, resource_ids):
         contact_id = require_integer_id(resource_ids["contact"], "JOBADDER_TEST_CONTACT_ID")

@@ -4,7 +4,7 @@ This repository hosts Autohive integrations made and maintained by the Autohive 
 
 ## Getting Started
 
-- 📖 **[Building Your First Integration](https://github.com/autohive-ai/integrations-sdk/blob/master/docs/manual/building_your_first_integration.md)** — tutorial, API reference, and patterns (SDK repo)
+- 📖 **[Building Your First Integration](https://github.com/autohive-ai/integrations-sdk/blob/release/2.1.0/docs/manual/building_your_first_integration.md)** — tutorial and patterns for released SDK 2.1.0
 - 🧭 **[Integration Engineering Charter](integration-engineering-charter.md)** — principles for API understanding, safe permissions, testing, documentation, and review readiness
 - ✅ **[Validation & CI](https://github.com/autohive-ai/autohive-integrations-tooling)** — tooling that checks every PR (tooling repo)
 - 🤝 **[Contributing](CONTRIBUTING.md)** — PR process, local setup, and CI details for this repo
@@ -37,7 +37,7 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 ### API Call
 
-[api-call](api-call): Generic API integration for making HTTP GET and POST requests to any API endpoint. Supports custom headers, query parameters, and request bodies with automatic Content-Type handling for JSON. Uses the SDK's `context.fetch()` method for HTTP requests. Features flexible body handling with `json_body` and `body` input options, response data with status codes and headers, and ActionResult return type. Includes 2 actions covering GET and POST requests. No authentication configuration required — target API credentials are passed via custom headers. Ideal for connecting to APIs without dedicated integrations, webhook testing, and custom API workflow automation.
+[api-call](api-call): Generic API integration for making HTTP GET and POST requests to any API endpoint. Supports custom headers, query parameters, and request bodies with automatic Content-Type handling for JSON. Uses the SDK's `context.fetch()` method for HTTP requests. Features flexible body handling with `json_body` and `body` input options and an ActionResult return type. Its existing SDK 1.x implementation returns response bodies but uses fallback status codes and empty response headers; see its [known limitations](api-call/README.md#known-limitations). Includes 2 actions covering GET and POST requests. No authentication configuration required — target API credentials are passed via custom headers. Ideal for connecting to APIs without dedicated integrations, webhook testing, and custom API workflow automation.
 
 ### Google Ads
 
@@ -147,6 +147,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [reddit](reddit): Connect workflows to Reddit with automated engagement capabilities. Search posts across subreddits with customizable filtering options and automatically post comments to join conversations. Includes authentication via Reddit OAuth with read and submit permissions, comprehensive post data extraction, and support for brand monitoring and community engagement workflows.
 
+### Retail Express
+
+[retail-express](retail-express): Retail Express POS and retail management integration for accessing products, inventory, customers, orders, and outlets through the Retail Express REST API v2.1. Supports current inventory levels by product and outlet, including available, stock-on-hand, allocated, on-order, picked, received, requested, faulty, and in-transit quantities, plus inventory movement history with before, delta, and after values for reconciliation and auditing. Includes 12 actions covering products, inventory, customers, orders, and outlets. Uses custom API key authentication with automatic bearer-token exchange. Ideal for stock visibility, incremental inventory synchronisation, multi-outlet reporting, and retail operations workflows.
+
 ### App and Business Reviews
 
 [app-business-reviews](app-business-reviews): Review aggregation integration powered by SerpAPI. Access reviews from Apple App Store (iOS apps), Google Play Store (Android apps), and Google Maps (business locations) through a single integration. Supports searching for apps and places, fetching reviews with advanced sorting and filtering, pagination for large datasets, and automatic ID resolution from names. Features customizable sort orders (newest, most helpful, rating-based), platform filtering for Android apps, and flexible location-based searches. Includes comprehensive error handling with helpful Place ID guidance and single API key authentication for all three review sources.
@@ -192,6 +196,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### Google Sheets
 
 [google-sheets](google-sheets): Connects to Google Sheets and Drive APIs to list accessible spreadsheets, read and write A1 ranges, append rows, apply formatting, freeze panes, run batch updates, and duplicate spreadsheets. Uses Google OAuth2 platform authentication with appropriate scopes for Sheets and Drive.
+
+### Microsoft Dynamics 365 Business Central
+
+[microsoft-business-central](microsoft-business-central): Business Central Online inventory, purchasing, billing and finance integration. Includes 36 actions for purchase order creation and removal, inventory movements, recorded-cost reorder estimates, baseline stock forecasts, client invoices and credits, receivables/payables aging, posted ledger entries, dimensions, trial balance and income statement. Uses platform OAuth with a dedicated Business Central provider.
 
 ### Microsoft Excel
 
@@ -294,7 +302,7 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 ### Shopify Storefront
 
-[shopify-storefront](shopify-storefront): Connects to the Shopify Storefront API to manage customer-facing e-commerce operations. Supports searching and retrieving products and collections, full cart management (create, update, discounts), and customer authentication.
+[shopify-storefront](shopify-storefront): Connects to the Shopify Storefront API to manage customer-facing e-commerce operations. Supports searching and retrieving products and collections, full cart management (create, update, discounts, gift cards, buyer details, notes), customer authentication, store content (policies, pages, blog articles, menus), and product recommendations and predictive search.
 
 ### Stripe
 
@@ -307,6 +315,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### LinkedIn
 
 [linkedin](linkedin): LinkedIn integration for content sharing, post management, and authenticated user profile access. Supports text, article, image, multi-image, and reshare post creation; update and delete operations for existing posts; PUBLIC or CONNECTIONS visibility; and OpenID Connect profile retrieval (sub, name, email, picture, locale). Features OAuth2 authentication with openid, profile, email, and w_member_social scopes, LinkedIn Posts API with versioned headers (202601), and pre-encoded Rest.li post URN paths for update/delete requests. Reshare/repost actions can still be rejected by LinkedIn with 403 when the connected Developer App or member token lacks the required LinkedIn product access. Includes 6 actions covering profile retrieval, content publishing, article sharing, resharing, and post lifecycle management. Ideal for social media automation, content publishing, and user identity workflows.
+
+### LinkedIn Community Management
+
+[linkedin-community-management](linkedin-community-management): Dedicated LinkedIn Community Management integration for member and organization communities. Includes 24 actions for profile and page access, post lifecycle management, comments, reactions, social metadata, organization follower discovery, organization analytics, member post and follower analytics, and first-degree connection counts. Uses LinkedIn's versioned Community Management APIs with the product-specific OAuth scopes required for member and organization workflows.
 
 ### LinkedIn Ads
 
@@ -350,6 +362,11 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### X (formerly Twitter)
 
 [X](x): X (formerly Twitter) integration for social media automation via X API v2. Supports post lifecycle management (create, get, delete, search posts with advanced query operators), combined post-with-media action for streamlined content publishing with images, GIFs, and videos, bookmark management (get, add, remove bookmarks), repost operations, follow/unfollow users, and user profile retrieval. Features connected account support for automatic user info retrieval and pagination support for large datasets. Uses OAuth 2.0 with PKCE authentication. Includes 15 actions covering posts, bookmarks, reposts, and user operations. Ideal for social media automation, content scheduling, brand monitoring, content curation, and community management workflows.
+
+### NZ Post
+
+[nz-post](nz-post): Search New Zealand addresses, check address matches, retrieve ParcelAddress and postal details, and search partial addresses. Includes 5 lookup actions using ParcelAddress and NZPost.AddressChecker with Autohive's shared application credentials and automatic token renewal. Users do not need a NZ Post account or connection. Deployment requires approved access to both APIs and approval for the intended use. Rates and label creation are outside this release.
+
 ### NZBN (New Zealand Business Number)
 
 [nzbn](nzbn): Integration with the New Zealand Business Number (NZBN) API for searching and retrieving business entity information from the NZBN Register. Supports searching entities by name, trading name, or NZBN with filters for entity type and status, retrieving detailed entity information, accessing addresses, roles/officers, trading names, GST numbers, and industry classifications (ANZSIC codes), and tracking entity changes over time. Features token-optimized entity summary action with 99% LLM token savings (returns only NZBN, entity name, and registered office), 2-legged OAuth (Client Credentials) authentication with automatic token caching and refresh, zero-config experience for end users with server-side credential injection, sandbox and production environment support, and comprehensive error handling. Includes 10 actions covering entity search, full and summarized details retrieval, and change tracking. Ideal for business verification, due diligence, compliance workflows, and NZ company data integration.
@@ -395,6 +412,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### YouTube
 
 [youtube](youtube): YouTube Data API v3 integration for managing videos, channels, playlists, and comments. Supports video search and retrieval, channel information, playlist management, and comment operations. Features OAuth2 authentication with YouTube scopes. Ideal for content automation, analytics, and video workflow management.
+### Trade Me for Sellers
+
+[trademe](trademe): Read account details and seller listings with Trade Me OAuth 1.0a custom authentication. Includes five actions for profile details, active listings, sold items, unsold items, and seller listing details. Defaults to the sandbox. Includes local sandbox authorization and read-only live tests.
+
 ### Toggl Track
 
 [toggl](toggl): Time tracking integration with Toggl Track API for managing time entries and workspace data. Supports creating time entries with start/stop times, descriptions, project assignments, billable flags, and tags. Features API token authentication via HTTP Basic Auth. Ideal for automating time tracking workflows and logging billable hours.
@@ -402,6 +423,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### Karakeep
 
 [karakeep](karakeep): [Karakeep](https://karakeep.app) integration for saving bookmarks and managing tags on Karakeep Cloud or a self-hosted instance. Supports creating bookmarks of type link, text, or asset (duplicate URLs return the existing bookmark with `already_existed`), attaching tags by name or id, creating and listing tags, listing bookmarks (including by tag), search (full-text, semantic, or hybrid), and fetching a bookmark by id. Custom authentication with an HTTPS instance URL (for example `https://cloud.karakeep.app`; `http://` is rejected) and an API key from the Karakeep app. Includes 8 actions.
+
+### Metabase
+
+[metabase](metabase): [Metabase](https://www.metabase.com) integration for exploring data and building analytics content on Metabase Cloud or a self-hosted instance (0.49+). Lists databases and tables (filtered by schema or name) with field types and foreign keys, searches and browses questions, models, dashboards and collections, runs SQL or saved questions (with filter values) and returns rows keyed by column name (up to 2,000 rows), saves SQL as questions, and creates collections and dashboards and adds questions to them without disturbing existing cards. Custom authentication with an HTTPS instance URL (sub-paths allowed) and a Metabase API key; the key's group permissions decide what the agent can see. Includes 15 actions.
 
 ### Windcave
 
@@ -411,10 +436,20 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [openrouteservice](openrouteservice): Geocode addresses, create exact drive-time isochrone GeoJSON polygons, and calculate labelled road-network travel-time matrices through OpenRouteService. Uses an API-key connection, defaults address searches to New Zealand, flags low-confidence matches for human confirmation, and returns rate-limit retry guidance for spatial catchment workflows.
 
+### WorkZappy
+
+Manage WorkZappy projects, tasks, and comments from Autohive workflows. Look up members, task types, phases, and tags to route meeting follow-ups. Connect with a personal API Client ID and Secret Key. [WorkZappy setup and usage](workzappy/README.md)
+
 ## Template
 
-Use the [starter template](https://github.com/autohive-ai/integrations-sdk/tree/master/samples/template) in the SDK repo as the starting point for new integrations.
+Use the [released SDK starter template](https://github.com/autohive-ai/integrations-sdk/tree/release/2.1.0/samples/template) for new integrations. Omit its standalone `pytest.ini` when copying it here so tests inherit this repository's shared fixtures and configuration.
+
+New integrations and explicit SDK upgrades should use `autohive-integrations-sdk~=2.1.0`. Existing integrations retain their own pins and behavior; updating this documentation does not upgrade them. SDK `master` tracks 3.x development, not the released 2.1.0 contract. Use the [canonical SDK skills](https://github.com/autohive-ai/integrations-sdk/tree/release/2.1.0/skills) for building, testing, reviewing, migrating, and upgrading integrations, and [CONTRIBUTING.md](CONTRIBUTING.md) for this repository's installed Python HiveUp workflow.
 
 ## Testing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for instructions on running and writing unit tests.
+
+### Lusha
+
+[lusha](lusha): Find and enrich business contacts and companies using Lusha v3. Includes 12 actions for identifier-based lookup, batch enrichment, filtered prospecting with explicit pagination, filter discovery, account credit usage, and asynchronous contact enrichment job status. Uses custom API-key authentication and preserves provider credit usage and per-record errors.
