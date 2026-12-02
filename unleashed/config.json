@@ -1790,7 +1790,7 @@
                       "properties": {
                         "Guid": {
                           "type": "string",
-                          "description": "Sales order line GUID.",
+                          "description": "Product GUID.",
                           "format": "uuid",
                           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                         },
@@ -3784,7 +3784,7 @@
                         },
                         "Guid": {
                           "type": "string",
-                          "description": "Existing sales shipment line GUID; retain it when updating that line.",
+                          "description": "Product GUID.",
                           "format": "uuid",
                           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                         }
@@ -4042,7 +4042,7 @@
                         },
                         "Guid": {
                           "type": "string",
-                          "description": "Existing sales shipment line GUID; retain it when updating that line.",
+                          "description": "Product GUID.",
                           "format": "uuid",
                           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                         }
