@@ -359,6 +359,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [gitlab](gitlab): Read-only GitLab integration for DevOps monitoring via GitLab REST API v4. Supports project browsing (list, get projects with statistics), issue tracking (list with filtering by state/labels/milestone/assignee, get issue details), merge request review (list, get, view changes/diffs, list commits in MRs), branch inspection (list, get branch details with protection status), commit history (list commits with date/path/author filtering, get commit details with stats, view commit diffs), CI/CD pipeline monitoring (list pipelines with status filtering, get pipeline details, list pipeline jobs), repository access (list directory tree recursively, get file contents as base64 or raw text, compare branches), and container registry access (list repositories, get repository details, list and get image tags). Features OAuth 2.0 platform authentication with read_api, read_user, read_repository, read_registry, and related scopes, automatic project ID encoding for path-based identifiers, pagination support (up to 100 per page), and comprehensive error handling. Includes 25 read-only actions covering user info, projects, issues, merge requests, branches, commits, pipelines, repository, and container registry. Ideal for DevOps monitoring, code review workflows, CI/CD status tracking, and GitLab data access.
 
+### Unleashed
+
+[unleashed](unleashed): Unleashed inventory and sales workflows with 39 actions for products, stock, pricing, customers, sales orders and lines, shipments, invoices, quotes and reference data. Uses custom API ID/Key authentication with signed requests, connected-company identification and independent write verification.
+
 ### X (formerly Twitter)
 
 [X](x): X (formerly Twitter) integration for social media automation via X API v2. Supports post lifecycle management (create, get, delete, search posts with advanced query operators), combined post-with-media action for streamlined content publishing with images, GIFs, and videos, bookmark management (get, add, remove bookmarks), repost operations, follow/unfollow users, and user profile retrieval. Features connected account support for automatic user info retrieval and pagination support for large datasets. Uses OAuth 2.0 with PKCE authentication. Includes 15 actions covering posts, bookmarks, reposts, and user operations. Ideal for social media automation, content scheduling, brand monitoring, content curation, and community management workflows.
@@ -390,6 +394,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### Shopify Customer
 
 [shopify-customer](shopify-customer): Facilitates customer self-service through the Shopify Customer Account API. Supports authenticated customer operations, including viewing and updating profiles, managing address books (list, create, update, delete, set default), and accessing order history. Features OAuth 2.0 with PKCE authentication helpers.
+
+### SQL Database
+
+[sql-database](sql-database): Query and update Microsoft SQL Server (including Azure SQL), PostgreSQL and MySQL/MariaDB databases using a connection string. Provides a read-only `query` action with layered SQL validation and database transaction protections, and an `execute` action for INSERT, UPDATE, DELETE and MERGE with RETURNING/OUTPUT support. Includes parameter binding, row limits, timeouts, TLS options and a WHERE-clause guard. Uses custom authentication with a database type and masked connection string. Use a database login restricted to reading for connections that must never write data. Ideal for reporting, data lookups and operational record updates.
 
 ### Supabase
 
