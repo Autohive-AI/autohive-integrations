@@ -6,7 +6,6 @@ from autohive_integrations_sdk import FetchResponse, HTTPError, RateLimitError
 from autohive_integrations_sdk.integration import ResultType
 
 from lightspeed_integration import lightspeed_integration as lightspeed
-from write_actions import _write_request
 
 pytestmark = pytest.mark.unit
 ID = "11111111-1111-1111-1111-111111111111"
@@ -33,14 +32,17 @@ def write_transport(monkeypatch, lightspeed_context):
     lightspeed_context.config = {"max_retries": 3, "timeout": 30}
     context = MagicMock()
     context.fetch = AsyncMock()
-    manager = MagicMock()
-    manager.__aenter__.return_value = context
-    factory = MagicMock(return_value=manager)
-    monkeypatch.setattr("write_actions.ExecutionContext", factory)
+
+    async def send(source, url, **kwargs):
+        assert source is lightspeed_context
+        return await context.fetch(url, **kwargs)
+
+    factory = AsyncMock(side_effect=send)
+    monkeypatch.setattr("write_actions.fetch", factory)
     return context, factory
 
 
-async def test_create_customer_uses_no_retry_sdk_context(lightspeed_context, write_transport):
+async def test_create_customer_uses_shared_transport(lightspeed_context, write_transport):
     transport, factory = write_transport
     values = {
         "first_name": "Test",
@@ -57,8 +59,7 @@ async def test_create_customer_uses_no_retry_sdk_context(lightspeed_context, wri
     transport.fetch.assert_awaited_once_with(
         BASE + "/customers", method="POST", headers={"Accept": "application/json"}, json=values
     )
-    assert factory.call_args.kwargs["request_config"] == {"max_retries": 0, "timeout": 30}
-    assert factory.call_args.kwargs["auth"] == lightspeed_context.auth
+    assert factory.call_args.args[0] is lightspeed_context
     assert lightspeed_context.config["max_retries"] == 3
     lightspeed_context.fetch.assert_not_awaited()
 
@@ -327,19 +328,3 @@ async def test_invalid_store_never_constructs_write_transport(lightspeed_context
     )
     assert result.type == ResultType.ACTION_ERROR
     factory.assert_not_called()
-
-
-async def test_transport_uses_real_sdk_with_zero_network_retries(monkeypatch):
-    from autohive_integrations_sdk import ExecutionContext
-
-    session = MagicMock()
-    session.request.side_effect = ClientConnectionError("test connection failure")
-    session.close = AsyncMock()
-    monkeypatch.setattr("autohive_integrations_sdk.integration.aiohttp.ClientSession", MagicMock(return_value=session))
-    async with ExecutionContext(
-        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": "test"}},  # nosec B105
-        metadata={"domain_prefix": "test-store"},
-    ) as source:
-        with pytest.raises(ClientConnectionError):
-            await _write_request(source, "/customers", "POST", {"first_name": "X", "last_name": "Y"})
-    session.request.assert_called_once()

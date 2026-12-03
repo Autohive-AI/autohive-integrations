@@ -15,6 +15,7 @@ from autohive_integrations_sdk import (
 )
 
 from lightspeed_integration import API_VERSION, get_domain_prefix, lightspeed_integration
+from lightspeed_transport import fetch
 from read_actions import _record, _record_id, _request
 
 # Writable CustomerBase fields. Do not echo balances, IDs, timestamps, or version.
@@ -33,15 +34,9 @@ WriteFunction = Callable[[ActionHandler, dict[str, Any], ExecutionContext], Awai
 
 
 async def _write_request(context: ExecutionContext, path: str, method: str, body: dict[str, Any] | None = None) -> Any:
-    """Use the real SDK transport with no automatic retry of uncertain mutations."""
+    """Send once through the transport that excludes provider data from errors."""
     url = f"https://{get_domain_prefix(context)}.retail.lightspeed.app/api/{API_VERSION}{path}"
-    async with ExecutionContext(
-        auth=context.auth,
-        metadata=context.metadata,
-        logger=context.logger,
-        request_config={**context.config, "max_retries": 0},
-    ) as write_context:
-        response = await write_context.fetch(url, method=method, headers={"Accept": "application/json"}, json=body)
+    response = await fetch(context, url, method=method, headers={"Accept": "application/json"}, json=body)
     return response.data
 
 

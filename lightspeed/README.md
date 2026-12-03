@@ -64,8 +64,10 @@ and the complete variant group.
 
 Product lists and product reads include `families` by default. Optional `includes`
 values are `families`, `brands`, `categories`, `suppliers`, `tags`, `variant_attributes`,
-`customizations`, and `composite_components`. Required family dependencies are added
-automatically. The provider returns related objects in `includes`.
+`customizations`. Required family dependencies are added automatically. The provider
+returns related objects in `includes`. Use `get_product_family` with a product's
+`family_id` and `includes: ["composite_components"]` to read composite member products.
+Only the family action accepts `composite_components`.
 
 An exact `sku` lookup ignores all other query options in Lightspeed. The action sends
 only the SKU, rejects an `after` cursor, and returns no next cursor. Use `get_product`
@@ -126,7 +128,10 @@ Refresh tokens rotate: the OAuth owner must save the replacement after each refr
 
 ## Write behaviour
 
-Writes use the real SDK transport in a separate context with `max_retries=0`. A network
+All actions use a shared aiohttp transport with SDK result and error types. It
+excludes provider response bodies, request bodies, query values, and headers from
+error diagnostics. It sends each request once, disables redirects, and prevents
+aiohttp from retrying PUT after a disconnect. It does not use SDK fetch retries. A network
 failure or server error can occur after a change was saved. The error tells the caller
 to check the store before retrying. No endpoint idempotency guarantee is assumed.
 Search for existing customers before creating another record. A stock-order `reference`
@@ -180,7 +185,8 @@ read actions, and delete their test records in cleanup. A mismatch between the d
 write-test prefix and the connected store fails before writes. Bare `-m integration`
 also selects destructive tests; do not use it as the default command.
 
-Unit tests use mocks. The live test uses the real SDK HTTP transport and checks the
+Unit tests use mocks and exercise the aiohttp transport with synthetic responses and
+disconnects. The live test uses the same transport as the actions and checks the
 connected retailer and the read actions. Single-record live tests skip when the store
 has no record to retrieve. The default read-only tests do not create data to fill an empty store.
 Client credentials alone do not authorize access to a store; an

@@ -1,7 +1,7 @@
 {
   "name": "Lightspeed",
   "display_name": "Lightspeed Retail X-Series",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Lightspeed Retail X-Series integration for store, stock, sales, customer and supplier reads, customer creation and updates, and OPEN supplier stock-order creation.",
   "entry_point": "lightspeed_integration.py",
   "auth": {
@@ -149,11 +149,10 @@
                 "suppliers",
                 "tags",
                 "variant_attributes",
-                "customizations",
-                "composite_components"
+                "customizations"
               ]
             },
-            "description": "Related entities to include. Dependencies automatically include families. SKU lookup ignores this option."
+            "description": "Related entities to include. Dependencies automatically include families. SKU lookup ignores this option. Use Get Product Family for composite_components."
           }
         },
         "required": [],
@@ -227,11 +226,10 @@
                 "suppliers",
                 "tags",
                 "variant_attributes",
-                "customizations",
-                "composite_components"
+                "customizations"
               ]
             },
-            "description": "Related entities to include. Dependencies automatically include families. SKU lookup ignores this option."
+            "description": "Related entities to include. Dependencies automatically include families. Use Get Product Family for composite_components."
           }
         },
         "required": [

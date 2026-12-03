@@ -5,6 +5,7 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
+from aiohttp import ClientError
 from autohive_integrations_sdk import (
     ActionError,
     ActionHandler,
@@ -14,6 +15,8 @@ from autohive_integrations_sdk import (
     Integration,
     RateLimitError,
 )
+
+from lightspeed_transport import fetch
 
 lightspeed_integration = Integration.load(Path(__file__).with_name("config.json"))
 API_VERSION = "2026-10"
@@ -37,13 +40,18 @@ class GetRetailerAction(ActionHandler):
             return ActionError(message=str(exc))
 
         try:
-            response = await context.fetch(
+            response = await fetch(
+                context,
                 f"https://{domain_prefix}.retail.lightspeed.app/api/{API_VERSION}/retailer",
                 method="GET",
                 headers={"Accept": "application/json"},
             )
         except RateLimitError:
             return ActionError(message="Lightspeed rate limit reached. Wait before trying again.")
+        except (ClientError, TimeoutError):
+            return ActionError(message="The Lightspeed request was interrupted. Try the read again.")
+        except ValueError as exc:
+            return ActionError(message=str(exc))
         except HTTPError as exc:
             if exc.status == 401:
                 return ActionError(message="Lightspeed rejected the access token. Reconnect the account.")

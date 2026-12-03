@@ -6,6 +6,7 @@ from typing import Any, Awaitable, Callable
 from urllib.parse import urlencode
 from uuid import UUID
 
+from aiohttp import ClientError
 from autohive_integrations_sdk import (
     ActionError,
     ActionHandler,
@@ -16,6 +17,7 @@ from autohive_integrations_sdk import (
 )
 
 from lightspeed_integration import API_VERSION, get_domain_prefix, lightspeed_integration
+from lightspeed_transport import fetch
 
 
 async def _request(
@@ -33,7 +35,7 @@ async def _request(
     kwargs: dict[str, Any] = {"method": "GET", "headers": {"Accept": "application/json"}}
     if body is not None:
         kwargs.update(method="POST", json=body)
-    response = await context.fetch(url, **kwargs)
+    response = await fetch(context, url, **kwargs)
     return response.data
 
 
@@ -144,6 +146,8 @@ def _read_action(function: ReadFunction) -> Callable[..., Awaitable[ActionResult
             return ActionError(message=str(exc))
         except RateLimitError:
             return ActionError(message="Lightspeed rate limit reached. Wait before trying again.")
+        except (ClientError, TimeoutError):
+            return ActionError(message="The Lightspeed request was interrupted. Try the read again.")
         except HTTPError as exc:
             if exc.status == 401:
                 return ActionError(message="Lightspeed rejected the access token. Reconnect the account.")
