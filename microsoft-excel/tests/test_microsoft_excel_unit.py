@@ -131,6 +131,7 @@ async def test_list_workbooks(context, drive_id, drive_path, folder_path, folder
     assert result.result.data["next_page_token"] == next_link
     assert context.fetch.call_args.args == (f"https://graph.microsoft.com/v1.0/{drive_path}{folder_url}",)
     assert context.fetch.call_args.kwargs["params"]["$top"] == 10
+    assert "parentReference" in context.fetch.call_args.kwargs["params"]["$select"].split(",")
     assert context.fetch.call_args.kwargs["params"]["$orderby"] == "lastModifiedDateTime desc,name"
     inputs["page_token"] = next_link
     await excel.microsoft_excel.execute_action("excel_list_workbooks", inputs, context)

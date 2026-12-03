@@ -46,6 +46,15 @@ def existing_workbook():
 
 
 async def test_read_existing_workbook(live_context, existing_workbook):
+    drive_url = excel.get_drive_url(existing_workbook.get("drive_id"))
+    item_id = excel.encode_path_segment(existing_workbook["workbook_id"])
+    item = await live_context.fetch(f"{drive_url}/items/{item_id}", method="GET")
+    assert (
+        item.get("name", "").lower().endswith(".xlsx") and item.get("file", {}).get("mimeType") == excel.EXCEL_MIMETYPE
+    ), (
+        "MICROSOFT_EXCEL_TEST_WORKBOOK_ID must identify an XLSX workbook; "
+        f"selected {item.get('name')!r} ({item.get('file', {}).get('mimeType')!r})"
+    )
     book = await action(live_context, "excel_get_workbook", existing_workbook)
     assert book["workbook"]["id"] == existing_workbook["workbook_id"]
     sheets = await action(live_context, "excel_list_worksheets", existing_workbook)
