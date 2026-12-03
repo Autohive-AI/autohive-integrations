@@ -67,8 +67,12 @@ async def test_live_searches(live_context, action, key):
     assert first["count"] == len(first[key])
     assert first["total_count"] >= first["count"]
     if first["next_offset"] is not None:
+        assert first["next_offset"] == len(first[key])
         second = await execute(live_context, action, {"page_size": 2, "offset": first["next_offset"]})
         assert isinstance(second[key], list)
+        assert second["count"] == len(second[key])
+        assert {item["id"] for item in first[key]}.isdisjoint(item["id"] for item in second[key])
+        assert second["next_offset"] is None or second["next_offset"] == first["next_offset"] + len(second[key])
 
 
 async def first_record(live_context, action, key):
