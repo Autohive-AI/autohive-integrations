@@ -42,6 +42,7 @@ class TestConfig:
             "read_job",
             "write_job",
             "read_jobad",
+            "write_jobad",
             "read_candidate",
             "write_candidate",
             "read_contact",
