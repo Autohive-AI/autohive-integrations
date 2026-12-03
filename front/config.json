@@ -1,7 +1,7 @@
 {
   "name": "Front",
   "display_name": "Front",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Front integration for customer communication, inbox management, and team collaboration with attachment support",
   "entry_point": "front.py",
   "auth": {
@@ -779,13 +779,53 @@
                 "created_at": {
                   "type": "number",
                   "description": "Message timestamp"
+                },
+                "attachments": {
+                  "type": "array",
+                  "description": "Message attachments; empty when there are no attachments. Pass each url to download_message_attachment.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "filename": {
+                        "type": "string",
+                        "description": "Original attachment filename"
+                      },
+                      "url": {
+                        "type": "string",
+                        "description": "Authenticated Front download URL"
+                      },
+                      "content_type": {
+                        "type": "string",
+                        "description": "Attachment MIME type"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "description": "Attachment size in bytes"
+                      },
+                      "metadata": {
+                        "type": "object",
+                        "description": "Front attachment metadata, including inline image information",
+                        "properties": {
+                          "is_inline": {
+                            "type": "boolean",
+                            "description": "Whether the attachment is inline in the message"
+                          },
+                          "cid": {
+                            "type": "string",
+                            "description": "Content ID of an inline attachment"
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               },
               "required": [
                 "id",
                 "type",
                 "is_inbound",
-                "author"
+                "author",
+                "attachments"
               ]
             }
           }
@@ -988,7 +1028,7 @@
     },
     "get_message": {
       "display_name": "Get Message",
-      "description": "Get details of a specific message",
+      "description": "Get details of a specific message, including attachment filenames, content types and download URLs",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1120,13 +1160,53 @@
               "created_at": {
                 "type": "number",
                 "description": "Message timestamp"
+              },
+              "attachments": {
+                "type": "array",
+                "description": "Message attachments; empty when there are no attachments. Pass each url to download_message_attachment.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filename": {
+                      "type": "string",
+                      "description": "Original attachment filename"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "Authenticated Front download URL"
+                    },
+                    "content_type": {
+                      "type": "string",
+                      "description": "Attachment MIME type"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "description": "Attachment size in bytes"
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "description": "Front attachment metadata, including inline image information",
+                      "properties": {
+                        "is_inline": {
+                          "type": "boolean",
+                          "description": "Whether the attachment is inline in the message"
+                        },
+                        "cid": {
+                          "type": "string",
+                          "description": "Content ID of an inline attachment"
+                        }
+                      }
+                    }
+                  }
+                }
               }
             },
             "required": [
               "id",
               "type",
               "is_inbound",
-              "author"
+              "author",
+              "attachments"
             ]
           }
         },
@@ -1706,7 +1786,7 @@
     },
     "list_inboxes": {
       "display_name": "List Inboxes",
-      "description": "List all accessible inboxes",
+      "description": "List accessible inboxes in shared workspaces using Front's Shared resources permission",
       "input_schema": {
         "type": "object",
         "properties": {

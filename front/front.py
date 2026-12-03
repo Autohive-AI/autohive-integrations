@@ -6,6 +6,7 @@ from autohive_integrations_sdk import (
     ActionError,
 )
 from typing import Dict, Any, List
+from aiohttp.multipart import content_disposition_filename, parse_content_disposition
 import base64
 import aiohttp
 import io
@@ -64,6 +65,7 @@ class FrontDataParser:
             "type": raw_message.get("type", ""),
             "is_inbound": raw_message.get("is_inbound", False),
             "author": raw_message.get("author"),  # Can be None for external messages
+            "attachments": raw_message.get("attachments") or [],
         }
 
         # Add optional fields if they exist
@@ -477,11 +479,9 @@ class DownloadMessageAttachmentAction(ActionHandler):
                     content_type = resp.headers.get("content-type", "application/octet-stream")
 
                     # Extract filename from Content-Disposition header or URL
-                    filename = "attachment"
-                    content_disposition = resp.headers.get("content-disposition", "")
-                    if "filename=" in content_disposition:
-                        filename = content_disposition.split("filename=")[1].strip("\"'")
-                    else:
+                    _, disposition = parse_content_disposition(resp.headers.get("content-disposition", ""))
+                    filename = content_disposition_filename(disposition)
+                    if not filename:
                         from urllib.parse import urlparse
 
                         url_path = urlparse(attachment_url).path
