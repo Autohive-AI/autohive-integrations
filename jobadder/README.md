@@ -1,6 +1,6 @@
 # JobAdder Integration
 
-Connect Autohive workflows to JobAdder's recruitment management API. Manage jobs, audit job ads, find candidates and client records, inspect invoices and recruitment activity, create follow-up tasks, manage applications, and report on placements.
+Connect Autohive workflows to JobAdder's recruitment management API. Manage jobs and job ad drafts, audit job ads, find candidates and client records, inspect invoices and recruitment activity, create follow-up tasks, manage applications, and report on placements.
 
 ## Authentication
 
@@ -8,20 +8,20 @@ This integration uses JobAdder OAuth 2.0 through Autohive. It requests only the 
 
 - `read_user`
 - `read_job` and `write_job`
-- `read_jobad`
+- `read_jobad` to list and retrieve job ads and `write_jobad` to create and update drafts
 - `read_candidate` and `write_candidate`
 - `read_contact`, `write_contact`, `read_company`, and `read_note`
 - `read_jobapplication` and `write_jobapplication`
 - `read_placement`
 - `offline_access` so Autohive can refresh JobAdder's 60-minute access tokens
 
-`read_note` covers the notes and note-type endpoints used by this integration. Keeping a single note scope leaves room for `read_jobad` within JobAdder's authorization request limit.
+`read_note` covers the notes and note-type endpoints used by this integration. Keeping a single note scope leaves room for the job ad scopes within JobAdder's authorization request limit.
 
 JobAdder returns the account's API base URL during OAuth. Autohive stores that URL as connection metadata; the integration requires it and validates that it is an HTTPS `jobadder.com` URL before making requests. Reconnect accounts created before this metadata was available.
 
 Existing JobAdder connections created before version 1.3.0 must also reconnect or reauthorise to grant the new `write_contact` scope before using `update_contact` or `set_contact_status`.
 
-Reconnect or reauthorise existing JobAdder connections to grant `read_jobad` before using the job ad actions added in version 1.5.0.
+Reconnect or reauthorise existing JobAdder connections to grant `read_jobad` for ad lookups and `write_jobad` for draft changes. Listing applications for an ad uses the existing `read_jobapplication` scope.
 
 API access requires a JobAdder developer application and approval. See the [JobAdder API documentation](https://developers.jobadder.com/docs/) and [OAuth 2.0 guide](https://jobadderapi.zendesk.com/hc/en-us/articles/360022196774-OAuth2-Authentication).
 
@@ -35,6 +35,12 @@ API access requires a JobAdder developer application and approval. See the [JobA
 
 - `list_job_ads` — list ad summaries with offset/limit pagination. Use the returned `state`, `postAt`, and `expireAt` fields to select live ads in your workflow. JobAdder's account-wide ad endpoint has no live-only filter.
 - `get_job_ad` — pass an `ad_id` from the list response to retrieve full ad details, including the title, summary, bullet points, and description when present. Use this copy to check branding text, required sections, closing instructions, and typos.
+
+- `create_job_ad_draft` — provide a title and owner user ID, with an optional associated job ID, reference, summary, bullet points, and full description. Returns the created `job_ad`.
+- `update_job_ad_draft` — provide `ad_id` and at least one editable field. Returns `updated` and `ad_id`.
+- `list_job_ad_applications` and `list_job_ad_active_applications` — list all or only active applications by `ad_id`. Returns `applications`, `total_count`, and `links` with offset/limit pagination.
+
+Use the ad ID (`adId` from JobAdder), which is distinct from the associated job ID. JobAdder handles ad publishing and expiry in its UI. Job board partner operations require a separate JobAdder access flow.
 
 ### Jobs
 
@@ -197,4 +203,4 @@ Configure non-secret IDs from the same sandbox account in `tests/teamcity.env`. 
 - Rate limits are applied per JobAdder account. The SDK handles ordinary request transport and errors, but workflows should avoid unnecessarily aggressive polling.
 - Candidate and contact profiles and statuses can be updated, and candidate and job attachments can be uploaded and updated. Job management, structured activity retrieval, and follow-up tasks are supported as described above. The integration does not create contacts or update companies, existing notes/activities, application or placement attachments, placements, or timesheets.
 - JobAdder restricts attachment file extensions and returns HTTP 422 for unsupported files. See [Attachments - File Type restrictions](https://jobadderapi.zendesk.com/hc/en-us/articles/4407420419353-Attachments-File-Type-restrictions).
-- The integration provides read-only access to job ads. It does not manage application statuses, requisitions, partner actions, or webhooks. It does not create standalone job notes, update tasks, or modify custom-field definitions.
+- The integration does not manage application statuses, requisitions, partner actions, or webhooks. It does not create standalone job notes, update tasks, or modify custom-field definitions.
