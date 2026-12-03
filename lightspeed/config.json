@@ -1,0 +1,983 @@
+{
+  "name": "Lightspeed",
+  "display_name": "Lightspeed Retail X-Series",
+  "version": "1.1.0",
+  "description": "Read Lightspeed Retail X-Series retailer details, outlets, products, inventory, sales, customers, suppliers, and stock orders.",
+  "entry_point": "lightspeed_integration.py",
+  "auth": {
+    "type": "platform",
+    "provider": "Lightspeed",
+    "scopes": [
+      "retailer:read",
+      "payment_types:read",
+      "products:read",
+      "inventory:read",
+      "sales:read",
+      "customers:read",
+      "outlets:read",
+      "suppliers:read",
+      "consignments:read"
+    ]
+  },
+  "actions": {
+    "get_retailer": {
+      "display_name": "Get Retailer",
+      "description": "Read the connected retailer's account details, including its name, currency, country, and timezone. This action does not change store data.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "retailer": {
+            "type": "object",
+            "description": "Retailer account configuration returned by Lightspeed."
+          }
+        },
+        "required": [
+          "retailer"
+        ]
+      }
+    },
+    "list_outlets": {
+      "display_name": "List Outlets",
+      "description": "Read one page of store outlets, including names, currencies, addresses, and timezones.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum source records per page.",
+            "maximum": 200,
+            "default": 100
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive lower version cursor. Use next_after from the previous result."
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive upper version bound. Must be greater than after."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "Include deleted outlets."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "outlets": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this source page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of returned records after any local filter."
+          },
+          "source_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records fetched before local filtering. Continue even when count is zero."
+          },
+          "version": {
+            "type": "object",
+            "description": "Version range of the source page."
+          },
+          "next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as after to continue. Null when the source page is empty. A non-empty final page can still have a cursor; continue until null."
+          }
+        },
+        "required": [
+          "outlets",
+          "count",
+          "source_count",
+          "version",
+          "next_after"
+        ]
+      }
+    },
+    "list_products": {
+      "display_name": "List Products",
+      "description": "Read one page of products, or find products by an exact SKU. Shared names and descriptions are in related families. SKU lookup ignores other options and has no next cursor.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum source records per page.",
+            "maximum": 200,
+            "default": 100
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive lower version cursor. Use next_after from the previous result."
+          },
+          "sku": {
+            "type": "string",
+            "description": "Exact SKU. Do not combine with after.",
+            "minLength": 1
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "families",
+                "brands",
+                "categories",
+                "suppliers",
+                "tags",
+                "variant_attributes",
+                "customizations",
+                "composite_components"
+              ]
+            },
+            "description": "Related entities to include. Dependencies automatically include families. SKU lookup ignores this option."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this source page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of returned records after any local filter."
+          },
+          "source_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records fetched before local filtering. Continue even when count is zero."
+          },
+          "version": {
+            "type": "object",
+            "description": "Version range of the source page."
+          },
+          "next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as after to continue. Null when the source page is empty. A non-empty final page can still have a cursor; continue until null."
+          },
+          "includes": {
+            "type": "object",
+            "description": "Related records. Families are included by default unless SKU lookup is used."
+          }
+        },
+        "required": [
+          "products",
+          "count",
+          "source_count",
+          "version",
+          "next_after",
+          "includes"
+        ]
+      }
+    },
+    "get_product": {
+      "display_name": "Get Product",
+      "description": "Read one product and its related family by default. Preserves provider price and tax fields.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "description": "Product ID from list_products.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "families",
+                "brands",
+                "categories",
+                "suppliers",
+                "tags",
+                "variant_attributes",
+                "customizations",
+                "composite_components"
+              ]
+            },
+            "description": "Related entities to include. Dependencies automatically include families. SKU lookup ignores this option."
+          }
+        },
+        "required": [
+          "product_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "object",
+            "description": "Product record, including family_id."
+          },
+          "includes": {
+            "type": "object",
+            "description": "Requested related records."
+          }
+        },
+        "required": [
+          "product",
+          "includes"
+        ]
+      }
+    },
+    "get_product_family": {
+      "display_name": "Get Product Family",
+      "description": "Read a product family, including its shared name, description, and member products.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "product_family_id": {
+            "type": "string",
+            "description": "Family ID from a product family_id field.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "families",
+                "brands",
+                "categories",
+                "suppliers",
+                "tags",
+                "variant_attributes",
+                "customizations",
+                "composite_components"
+              ]
+            },
+            "description": "Related entities to include. Dependencies automatically include families. SKU lookup ignores this option."
+          }
+        },
+        "required": [
+          "product_family_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "product_family": {
+            "type": "object",
+            "description": "Family record and its products."
+          },
+          "includes": {
+            "type": "object",
+            "description": "Requested related records."
+          }
+        },
+        "required": [
+          "product_family",
+          "includes"
+        ]
+      }
+    },
+    "list_inventory": {
+      "display_name": "List Inventory",
+      "description": "Read one page of stock records in ascending version order. This uses a read-only POST. An outlet filter applies only to each source page; follow next_after even when count is zero.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum source records per page.",
+            "maximum": 5000,
+            "default": 100
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive lower version cursor. Use next_after from the previous result."
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive upper version bound. Must be greater than after."
+          },
+          "product_id": {
+            "type": "string",
+            "description": "Restrict source records to this product.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "outlet_id": {
+            "type": "string",
+            "description": "Filter the returned source page to this outlet. Pagination still follows the unfiltered page.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "variants": {
+            "type": "boolean",
+            "description": "Include variants of product_id. Requires product_id."
+          },
+          "include_deleted": {
+            "type": "boolean",
+            "description": "Include stock records for deleted products."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "inventory": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this source page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of returned records after any local filter."
+          },
+          "source_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records fetched before local filtering. Continue even when count is zero."
+          },
+          "version": {
+            "type": "object",
+            "description": "Version range of the source page."
+          },
+          "next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as after to continue. Null when the source page is empty. A non-empty final page can still have a cursor; continue until null."
+          }
+        },
+        "required": [
+          "inventory",
+          "count",
+          "source_count",
+          "version",
+          "next_after"
+        ]
+      }
+    },
+    "search_sales": {
+      "display_name": "Search Sales",
+      "description": "Find sales by date, outlet, customer, receipt, state, or payment/product filters. Returns one page and total matches; does not calculate daily totals.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum matches per page.",
+            "maximum": 1000,
+            "default": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Result offset. Use next_offset from the previous result.",
+            "default": 0
+          },
+          "order_by": {
+            "type": "string",
+            "description": "Supported provider sort attribute for this resource."
+          },
+          "order_direction": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "description": "Sort direction."
+          },
+          "date_from": {
+            "type": "string",
+            "description": "Lower sale-date bound as ISO 8601 timestamp with Z or an offset. Converted to UTC.",
+            "minLength": 1
+          },
+          "date_to": {
+            "type": "string",
+            "description": "Upper sale-date bound as ISO 8601 timestamp with Z or an offset. Converted to UTC.",
+            "minLength": 1
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA timezone for local time-of-day filters, for example Pacific/Auckland. Required with time_from or time_to.",
+            "minLength": 1
+          },
+          "invoice_number": {
+            "type": "string",
+            "description": "Invoice or receipt number.",
+            "minLength": 1
+          },
+          "customer_name": {
+            "type": "string",
+            "description": "Customer name prefix.",
+            "minLength": 1
+          },
+          "time_from": {
+            "type": "string",
+            "description": "Local start time. Requires timezone.",
+            "pattern": "^(?:[01]?\\d|2[0-3]):[0-5]\\d$"
+          },
+          "time_to": {
+            "type": "string",
+            "description": "Local end time, including 24:00. Requires timezone.",
+            "pattern": "^(?:(?:[01]?\\d|2[0-3]):[0-5]\\d|24:00)$"
+          },
+          "customer_id": {
+            "type": "string",
+            "description": "Filter sales by this customer id.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "Filter sales by this user id.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "outlet_id": {
+            "type": "string",
+            "description": "Filter sales by this outlet id.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "register_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Record ID.",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "description": "Filter by any of these register id values."
+          },
+          "payment_type_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Record ID.",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "description": "Filter by any of these payment type id values."
+          },
+          "product_id": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Record ID.",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            "description": "Filter by any of these product id values."
+          },
+          "state": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Provider value.",
+              "minLength": 1
+            },
+            "description": "Provider sale state filters, encoded as repeated query parameters."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Provider value.",
+              "minLength": 1
+            },
+            "description": "Provider sale attributes filters, encoded as repeated query parameters."
+          },
+          "sale_total": {
+            "type": "number",
+            "description": "Exact sale total to match. Zero is allowed."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records in this page."
+          },
+          "total_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total matches reported by Lightspeed."
+          },
+          "page_info": {
+            "type": "object",
+            "description": "Provider page metadata, including has_next_page."
+          },
+          "version": {
+            "type": "object",
+            "description": "Provider version range."
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as offset to continue, or null when no more matches are reported."
+          }
+        },
+        "required": [
+          "sales",
+          "count",
+          "total_count",
+          "page_info",
+          "version",
+          "next_offset"
+        ]
+      }
+    },
+    "get_sale": {
+      "display_name": "Get Sale",
+      "description": "Read one sale, including its line items, payments, totals, and tax fields.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sale_id": {
+            "type": "string",
+            "description": "Sale ID from search_sales.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "sale_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "sale": {
+            "type": "object",
+            "description": "Complete sale record."
+          }
+        },
+        "required": [
+          "sale"
+        ]
+      }
+    },
+    "search_customers": {
+      "display_name": "Search Customers",
+      "description": "Find customers by code, name, company, email, or phone. Returns one page and total matches.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum matches per page.",
+            "maximum": 1000,
+            "default": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Result offset. Use next_offset from the previous result.",
+            "default": 0
+          },
+          "order_by": {
+            "type": "string",
+            "description": "Supported provider sort attribute for this resource."
+          },
+          "order_direction": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "description": "Sort direction."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Provider customer code search filter.",
+            "minLength": 1
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Provider first name search filter.",
+            "minLength": 1
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Provider last name search filter.",
+            "minLength": 1
+          },
+          "company_name": {
+            "type": "string",
+            "description": "Provider company name search filter.",
+            "minLength": 1
+          },
+          "mobile": {
+            "type": "string",
+            "description": "Provider mobile search filter.",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "description": "Provider phone search filter.",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "description": "Provider email search filter.",
+            "minLength": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "customers": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records in this page."
+          },
+          "total_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total matches reported by Lightspeed."
+          },
+          "page_info": {
+            "type": "object",
+            "description": "Provider page metadata, including has_next_page."
+          },
+          "version": {
+            "type": "object",
+            "description": "Provider version range."
+          },
+          "next_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as offset to continue, or null when no more matches are reported."
+          }
+        },
+        "required": [
+          "customers",
+          "count",
+          "total_count",
+          "page_info",
+          "version",
+          "next_offset"
+        ]
+      }
+    },
+    "get_customer": {
+      "display_name": "Get Customer",
+      "description": "Read one customer record. Use search_sales with customer_id to read purchase history.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "description": "Customer ID from search_customers.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "customer_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "description": "Customer record."
+          }
+        },
+        "required": [
+          "customer"
+        ]
+      }
+    },
+    "list_suppliers": {
+      "display_name": "List Suppliers",
+      "description": "Read one page of supplier records.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum source records per page.",
+            "maximum": 200,
+            "default": 100
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive lower version cursor. Use next_after from the previous result."
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive upper version bound. Must be greater than after."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "Include deleted suppliers."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this source page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of returned records after any local filter."
+          },
+          "source_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records fetched before local filtering. Continue even when count is zero."
+          },
+          "version": {
+            "type": "object",
+            "description": "Version range of the source page."
+          },
+          "next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as after to continue. Null when the source page is empty. A non-empty final page can still have a cursor; continue until null."
+          }
+        },
+        "required": [
+          "suppliers",
+          "count",
+          "source_count",
+          "version",
+          "next_after"
+        ]
+      }
+    },
+    "list_stock_orders": {
+      "display_name": "List Stock Orders",
+      "description": "Read one page of supplier stock orders (SUPPLIER consignments). Optional supplier filtering applies to this source page; continue with next_after even when count is zero.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum source records per page.",
+            "maximum": 200,
+            "default": 100
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive lower version cursor. Use next_after from the previous result."
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive upper version bound. Must be greater than after."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "SENT",
+              "DISPATCHED",
+              "RECEIVED",
+              "CANCELLED"
+            ],
+            "description": "Supplier-order status."
+          },
+          "outlet_id": {
+            "type": "string",
+            "description": "Receiving outlet ID, filtered by Lightspeed.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "supplier_id": {
+            "type": "string",
+            "description": "Supplier ID. Filters each source page locally; retain the pagination cursor.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "stock_orders": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Matching records from this source page."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of returned records after any local filter."
+          },
+          "source_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of records fetched before local filtering. Continue even when count is zero."
+          },
+          "version": {
+            "type": "object",
+            "description": "Version range of the source page."
+          },
+          "next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Use as after to continue. Null when the source page is empty. A non-empty final page can still have a cursor; continue until null."
+          }
+        },
+        "required": [
+          "stock_orders",
+          "count",
+          "source_count",
+          "version",
+          "next_after"
+        ]
+      }
+    },
+    "get_stock_order": {
+      "display_name": "Get Stock Order",
+      "description": "Read one supplier stock order and one page of its items. Use products_next_after as products_after until null to read all items.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "stock_order_id": {
+            "type": "string",
+            "description": "Supplier stock-order ID from list_stock_orders.",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "products_page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Maximum order items per page.",
+            "maximum": 200,
+            "default": 100
+          },
+          "products_after": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exclusive lower item version cursor from products_next_after."
+          }
+        },
+        "required": [
+          "stock_order_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "stock_order": {
+            "type": "object",
+            "description": "Supplier stock-order record."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "One page of order items, with ordered and received quantities."
+          },
+          "products_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of items in this page."
+          },
+          "products_version": {
+            "type": "object",
+            "description": "Version range for the item page."
+          },
+          "products_next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next item cursor, or null for an empty item page. Continue until null."
+          }
+        },
+        "required": [
+          "stock_order",
+          "products",
+          "products_count",
+          "products_version",
+          "products_next_after"
+        ]
+      }
+    }
+  }
+}
