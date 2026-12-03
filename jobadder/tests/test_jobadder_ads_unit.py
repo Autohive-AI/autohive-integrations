@@ -6,6 +6,8 @@ from jobadder.jobadder import jobadder
 
 
 pytestmark = pytest.mark.unit
+BASE = "https://au-api.jobadder.com/v2"
+AD = {"adId": 52, "state": "Draft", "title": "Engineer"}
 
 
 class TestListJobAds:
@@ -87,3 +89,115 @@ class TestGetJobAd:
 
         assert result.type == ResultType.ACTION_ERROR
         assert "Job ad not found" in result.result.message
+
+
+async def test_create_job_ad_draft_maps_write_fields(mock_context):
+    mock_context.fetch.return_value = FetchResponse(status=201, headers={}, data=AD)
+    result = await jobadder.execute_action(
+        "create_job_ad_draft",
+        {
+            "title": "Engineer",
+            "owner_user_id": 8,
+            "job_id": 11,
+            "reference": "ENG-11",
+            "summary": "Build APIs",
+            "bullet_points": ["Remote"],
+            "description": "Design and maintain APIs.",
+        },
+        mock_context,
+    )
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"job_ad": AD}
+    mock_context.fetch.assert_awaited_once_with(
+        f"{BASE}/jobads",
+        method="POST",
+        headers={"Content-Type": "application/json"},
+        json={
+            "title": "Engineer",
+            "ownerUserId": 8,
+            "jobId": 11,
+            "reference": "ENG-11",
+            "summary": "Build APIs",
+            "bulletPoints": ["Remote"],
+            "description": "Design and maintain APIs.",
+        },
+    )
+
+
+@pytest.mark.parametrize("status", [200, 204])
+async def test_update_job_ad_draft_sends_only_supplied_fields_and_handles_empty_response(mock_context, status):
+    mock_context.fetch.return_value = FetchResponse(status=status, headers={}, data=None)
+    result = await jobadder.execute_action(
+        "update_job_ad_draft", {"ad_id": 52, "summary": None, "bullet_points": []}, mock_context
+    )
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"updated": True, "ad_id": 52}
+    mock_context.fetch.assert_awaited_once_with(
+        f"{BASE}/jobads/52",
+        method="PUT",
+        headers={"Content-Type": "application/json"},
+        json={"summary": None, "bulletPoints": []},
+    )
+
+
+async def test_update_job_ad_draft_rejects_empty_body(mock_context):
+    result = await jobadder.execute_action("update_job_ad_draft", {"ad_id": 52}, mock_context)
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert "at least one job ad field" in result.result.message
+    mock_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "action,suffix", [("list_job_ad_applications", ""), ("list_job_ad_active_applications", "/active")]
+)
+async def test_list_job_ad_applications_uses_ad_id_and_pagination(mock_context, action, suffix):
+    applications = [{"applicationId": 31}]
+    links = {"next": f"{BASE}/jobads/52/applications{suffix}?Offset=3&Limit=1"}
+    mock_context.fetch.return_value = FetchResponse(
+        status=200, headers={}, data={"items": applications, "totalCount": 4, "links": links}
+    )
+    result = await jobadder.execute_action(action, {"ad_id": 52, "offset": 2, "limit": 1}, mock_context)
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"applications": applications, "total_count": 4, "links": links}
+    mock_context.fetch.assert_awaited_once_with(
+        f"{BASE}/jobads/52/applications{suffix}", method="GET", params={"offset": 2, "limit": 1}
+    )
+
+
+@pytest.mark.parametrize(
+    "action, inputs",
+    [
+        ("create_job_ad_draft", {"title": "Engineer"}),
+        ("create_job_ad_draft", {"title": "", "owner_user_id": 8}),
+        ("update_job_ad_draft", {"ad_id": 52, "title": "A" * 81}),
+        ("update_job_ad_draft", {"ad_id": 52, "job_id": None}),
+        ("list_job_ad_applications", {"ad_id": "52"}),
+        ("list_job_ad_active_applications", {}),
+    ],
+)
+async def test_job_ad_inputs_are_validated_before_request(mock_context, action, inputs):
+    result = await jobadder.execute_action(action, inputs, mock_context)
+
+    assert result.type == ResultType.VALIDATION_ERROR
+    mock_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "action, inputs",
+    [
+        ("create_job_ad_draft", {"title": "Engineer", "owner_user_id": 8}),
+        ("update_job_ad_draft", {"ad_id": 52, "title": "Engineer"}),
+        ("list_job_ad_applications", {"ad_id": 52}),
+        ("list_job_ad_active_applications", {"ad_id": 52}),
+    ],
+)
+async def test_job_ad_actions_return_provider_error(mock_context, action, inputs):
+    mock_context.fetch.side_effect = HTTPError(403, "JobAdder denied job ad access")
+    result = await jobadder.execute_action(action, inputs, mock_context)
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert "JobAdder denied job ad access" in result.result.message

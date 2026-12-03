@@ -43,6 +43,17 @@ def _job_body(inputs: dict[str, Any]) -> dict[str, Any]:
     return {provider: value for provider, (field, value) in fields.items() if field in inputs}
 
 
+def _job_ad_draft_body(inputs: dict[str, Any]) -> dict[str, Any]:
+    fields = {
+        "reference": ("reference", inputs.get("reference")),
+        "summary": ("summary", inputs.get("summary")),
+        "bulletPoints": ("bullet_points", inputs.get("bullet_points")),
+        "description": ("description", inputs.get("description")),
+        "jobId": ("job_id", inputs.get("job_id")),
+    }
+    return {provider: value for provider, (field, value) in fields.items() if field in inputs}
+
+
 def get_api_base_url(context: ExecutionContext) -> str:
     """Return and validate the tenant API URL supplied by JobAdder OAuth."""
     metadata = context.metadata or {}
@@ -370,6 +381,70 @@ class GetJobAdAction(ActionHandler):
         try:
             response = await context.fetch(f"{get_api_base_url(context)}/jobads/{inputs['ad_id']}", method="GET")
             return ActionResult(data={"job_ad": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("create_job_ad_draft")
+class CreateJobAdDraftAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            body = {
+                **_job_ad_draft_body(inputs),
+                "title": inputs["title"],
+                "ownerUserId": inputs["owner_user_id"],
+            }
+            response = await context.fetch(
+                f"{get_api_base_url(context)}/jobads",
+                method="POST",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(data={"job_ad": response.data})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("update_job_ad_draft")
+class UpdateJobAdDraftAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            body = _job_ad_draft_body(inputs)
+            if "title" in inputs:
+                body["title"] = inputs.get("title")
+            if "owner_user_id" in inputs:
+                body["ownerUserId"] = inputs.get("owner_user_id")
+            if not body:
+                return ActionError(message="Provide at least one job ad field to update.")
+            await context.fetch(
+                f"{get_api_base_url(context)}/jobads/{inputs['ad_id']}",
+                method="PUT",
+                headers={"Content-Type": "application/json"},
+                json=body,
+            )
+            return ActionResult(data={"updated": True, "ad_id": inputs["ad_id"]})
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_job_ad_applications")
+class ListJobAdApplicationsAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(
+                context, f"/jobads/{inputs['ad_id']}/applications", "applications", _pagination(inputs)
+            )
+        except Exception as exc:
+            return ActionError(message=str(exc))
+
+
+@jobadder.action("list_job_ad_active_applications")
+class ListJobAdActiveApplicationsAction(ActionHandler):
+    async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
+        try:
+            return await _fetch_list(
+                context, f"/jobads/{inputs['ad_id']}/applications/active", "applications", _pagination(inputs)
+            )
         except Exception as exc:
             return ActionError(message=str(exc))
 
