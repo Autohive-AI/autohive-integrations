@@ -1,6 +1,7 @@
 """Read account details from Lightspeed Retail X-Series."""
 
 import re
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,6 @@ class GetRetailerAction(ActionHandler):
         return ActionResult(data={"retailer": retailer})
 
 
-# Register the other read actions after the integration instance exists.
-import read_actions  # noqa: E402, F401
-import write_actions  # noqa: E402, F401
+# Import action modules for their registration decorators after the instance exists.
+import_module("read_actions")
+import_module("write_actions")
