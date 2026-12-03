@@ -1,7 +1,7 @@
 # Lightspeed Retail X-Series
 
 Read store, product, stock, sale, customer, supplier, and supplier-order records from
-Lightspeed Retail X-Series (formerly Vend). Includes 13 read-only actions. It does not
+Lightspeed Retail X-Series (formerly Vend). Includes 13 read actions and 3 write actions. It does not
 support Retail R-Series or Restaurant APIs.
 
 ## Actions
@@ -27,6 +27,9 @@ https://{domain_prefix}.retail.lightspeed.app/api/2026-10
 | `list_suppliers` | Page options; optional `deleted` | `suppliers` | `GET /suppliers` |
 | `list_stock_orders` | Page options; optional `status`, `outlet_id`, `supplier_id` | `stock_orders` (supplier consignments only) | `GET /consignments?type=SUPPLIER` |
 | `get_stock_order` | Required `stock_order_id`; optional `products_page_size`, `products_after` | `stock_order`, `products`, item pagination | `GET /consignments/{id}` and `GET /consignments/{id}/products` |
+| `create_customer` | Required `customer` object with `first_name` and `last_name` | Created `customer` | `POST /customers` |
+| `update_customer` | Required `customer_id`, non-empty `changes` object | Updated `customer` | `GET` then `PUT /customers/{id}` |
+| `create_stock_order` | Required `name`, `outlet_id`, 1-50 `products`; optional `supplier_id`, `reference` | Created OPEN `stock_order`, confirmed `products`, `products_count` | `POST /consignments` then `POST /consignments/{id}/products` |
 
 Record IDs are UUIDs. Use the IDs from list/search results. `get_stock_order` rejects
 transfers, returns, and stocktakes. Supplier-order status filters are `OPEN`, `SENT`,
@@ -105,8 +108,10 @@ in the platform before users can connect a store. The required scopes are:
 - `customers:read`: customer search and retrieval.
 - `suppliers:read`: supplier lists.
 - `consignments:read`: supplier stock orders and their items.
+- `customers:write`: create and update customers.
+- `consignments:write:stock_order`: create OPEN supplier orders and add their items.
 
-No write scopes or protected product-cost scopes are requested. Existing connections
+No sales-write, stock-transfer, inventory-count, or protected product-cost scopes are requested. Existing connections
 must complete OAuth consent again after adding these scopes. The platform provider's
 scope list must match `config.json`.
 
@@ -119,6 +124,33 @@ callback route is `/integrations/oauth2/callback`. The authorization response su
 the store prefix. Token exchange and refresh use that store's `/api/1.0/token` endpoint.
 Refresh tokens rotate: the OAuth owner must save the replacement after each refresh.
 
+## Write behaviour
+
+Writes use the real SDK transport in a separate context with `max_retries=0`. A network
+failure or server error can occur after a change was saved. The error tells the caller
+to check the store before retrying. No endpoint idempotency guarantee is assumed.
+Search for existing customers before creating another record. A stock-order `reference`
+can help identify an operation but is not a unique idempotency key.
+
+Customer objects support names, company, email, mobile, phone, note, email opt-out,
+SMS opt-in, and physical address fields. The exact fields and nullable values are in
+`config.json`. No marketing-consent defaults are added by the integration.
+`update_customer` reads the current customer, preserves its other writable fields,
+and applies only `changes`. An explicit null clears a nullable field. It does not
+copy balances, IDs, timestamps, or versions into the update body. The read and write
+are not atomic; concurrent changes to the same customer can be overwritten.
+
+`create_stock_order` always creates a `SUPPLIER` order with status `OPEN`. Products
+must have distinct IDs and positive quantities. Each product accepts `product_id`,
+`count`, and optional non-negative unit `cost`. Decimal values are sent as strings.
+The action never sends a `received` quantity or advances the order's status.
+
+Header and item creation are separate requests. If an item request fails or returns
+an invalid acknowledgement, the action returns an error with the created order ID
+and the number of confirmed items. The last request may still have succeeded. Inspect
+that order before adding more items; do not retry the whole creation action blindly.
+The action does not delete partially created orders automatically.
+
 ## Development
 
 Use Python 3.13+ and `autohive-integrations-sdk~=2.1.0`. From the repository root:
@@ -129,16 +161,28 @@ hiveup test lightspeed
 ```
 
 To run the read-only live test, set `LIGHTSPEED_ACCESS_TOKEN` and `LIGHTSPEED_DOMAIN_PREFIX`
-in the repository's uncommitted `.env`. Use a current OAuth token granted all nine scopes.
+in the repository's uncommitted `.env`. Use a current OAuth token granted the configured scopes.
 Do not commit credentials. Obtain a fresh token through OAuth when the token expires.
 
 ```text
 pytest lightspeed/tests/test_lightspeed_integration.py -m "integration and not destructive"
 ```
 
+Write tests create, update, and delete real records. Use a dedicated demo store, set
+`LIGHTSPEED_WRITE_TEST_DOMAIN_PREFIX` to that store's exact prefix, and deliberately run:
+
+```text
+pytest lightspeed/tests/test_lightspeed_integration.py -m "integration and destructive"
+```
+
+These tests create uniquely named test customers and an OPEN order, verify them through
+read actions, and delete their test records in cleanup. A mismatch between the declared
+write-test prefix and the connected store fails before writes. Bare `-m integration`
+also selects destructive tests; do not use it as the default command.
+
 Unit tests use mocks. The live test uses the real SDK HTTP transport and checks the
 connected retailer and the read actions. Single-record live tests skip when the store
-has no record to retrieve. Tests do not create data to fill an empty store.
+has no record to retrieve. The default read-only tests do not create data to fill an empty store.
 Client credentials alone do not authorize access to a store; an
 administrator must complete the OAuth consent step first.
 
@@ -146,7 +190,7 @@ administrator must complete the OAuth consent step first.
 
 - Missing or invalid store metadata: reconnect the account.
 - HTTP 401: reconnect if the platform cannot refresh the access token.
-- HTTP 403: check the action's granted scopes and reconnect with the required read scopes.
+- HTTP 403: check the action's granted scopes and reconnect with the required scopes.
 - HTTP 429: wait before retrying. The action does not retry rate-limit responses.
 - Other HTTP failures: the action returns the status without the provider's response body.
 
@@ -159,6 +203,9 @@ API quotas depend on the account. See the current provider documentation for lim
 - [Inventory read endpoint](https://x-series-api.lightspeedhq.com/reference/listinventoryrecords)
 - [Sale and customer search](https://x-series-api.lightspeedhq.com/reference/search-1)
 - [Stock orders (supplier consignments)](https://x-series-api.lightspeedhq.com/reference/getconsignments)
+- [Create customer](https://x-series-api.lightspeedhq.com/reference/createcustomer)
+- [Update customer](https://x-series-api.lightspeedhq.com/reference/updatecustomerbyid)
+- [Create supplier order](https://x-series-api.lightspeedhq.com/reference/createconsignment)
 - [Version-based pagination](https://x-series-api.lightspeedhq.com/docs/pagination)
 - [OAuth authorization and refresh](https://x-series-api.lightspeedhq.com/docs/authorization)
 - [OAuth scopes](https://x-series-api.lightspeedhq.com/docs/scopes)

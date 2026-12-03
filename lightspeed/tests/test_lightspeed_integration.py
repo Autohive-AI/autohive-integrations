@@ -2,10 +2,12 @@
 
 import pytest
 import pytest_asyncio
+from uuid import uuid4
 from autohive_integrations_sdk import ExecutionContext
 from autohive_integrations_sdk.integration import ResultType
 
 from lightspeed_integration import lightspeed_integration as lightspeed
+from write_actions import _write_request
 
 pytestmark = pytest.mark.integration
 
@@ -139,3 +141,109 @@ async def test_live_get_stock_order(live_context):
     assert data["stock_order"]["id"] == order["id"]
     assert data["stock_order"]["type"] == "SUPPLIER"
     assert isinstance(data["products"], list)
+
+
+@pytest.fixture
+def write_context(live_context, env_credentials):
+    expected = env_credentials("LIGHTSPEED_WRITE_TEST_DOMAIN_PREFIX")
+    if not expected:
+        pytest.skip("Set LIGHTSPEED_WRITE_TEST_DOMAIN_PREFIX for deliberate demo-store writes.")
+    if expected != live_context.metadata["domain_prefix"]:
+        pytest.fail("Write-test target does not match the connected store.")
+    return live_context
+
+
+@pytest_asyncio.fixture
+async def created_test_customer(write_context):
+    marker = uuid4().hex
+    data = await execute(
+        write_context,
+        "create_customer",
+        {
+            "customer": {
+                "first_name": "AutohiveTest",
+                "last_name": marker,
+                "email": f"autohive-test-{marker}@example.invalid",
+                "note": "Autohive integration test",
+                "physical_postcode": "0110",
+                "do_not_email": True,
+                "enable_promotional_sms": False,
+            }
+        },
+    )
+    customer = data["customer"]
+    try:
+        yield customer
+    finally:
+        await _write_request(write_context, f"/customers/{customer['id']}", "DELETE")
+
+
+@pytest.mark.destructive
+async def test_create_customer_live(write_context, created_test_customer):
+    customer = created_test_customer
+    data = await execute(write_context, "get_customer", {"customer_id": customer["id"]})
+    assert data["customer"]["first_name"] == "AutohiveTest"
+    assert data["customer"]["physical_postcode"] == "0110"
+    assert data["customer"]["do_not_email"] is True
+
+
+@pytest.mark.destructive
+async def test_update_customer_live(write_context, created_test_customer):
+    customer = created_test_customer
+    data = await execute(
+        write_context,
+        "update_customer",
+        {
+            "customer_id": customer["id"],
+            "changes": {"email": None, "company_name": "Autohive Test Updated"},
+        },
+    )
+    assert data["customer"]["id"] == customer["id"]
+    persisted = (await execute(write_context, "get_customer", {"customer_id": customer["id"]}))["customer"]
+    assert persisted["company_name"] == "Autohive Test Updated"
+    assert persisted["email"] is None
+    assert persisted["last_name"] == customer["last_name"]
+    assert persisted["note"] == "Autohive integration test"
+    assert persisted["physical_postcode"] == "0110"
+    assert persisted["do_not_email"] is True
+    assert persisted["enable_promotional_sms"] is False
+
+
+@pytest.mark.destructive
+async def test_create_stock_order_live(write_context):
+    product = await first_record(write_context, "list_products", "products")
+    family = await execute(write_context, "get_product_family", {"product_family_id": product["family_id"]})
+    if family["product_family"]["classification"] == "COMPOSITE":
+        pytest.skip("First demo product is composite; no stock order was created.")
+    outlet = await first_record(write_context, "list_outlets", "outlets")
+    reference = "AH-TEST-" + uuid4().hex
+    order_id = None
+    try:
+        result = await lightspeed.execute_action(
+            "create_stock_order",
+            {
+                "name": "Autohive integration test " + reference,
+                "reference": reference,
+                "outlet_id": outlet["id"],
+                "products": [{"product_id": product["id"], "count": 1, "cost": 0}],
+            },
+            write_context,
+        )
+        if result.type == ResultType.ACTION:
+            order_id = result.result.data["stock_order"]["id"]
+        else:
+            # A failed item request can leave a known OPEN order. Clean it up too.
+            import re
+
+            match = re.match(r"Stock order ([0-9a-f-]{36}) was created", getattr(result.result, "message", ""))
+            if match:
+                order_id = match.group(1)
+        assert result.type == ResultType.ACTION, getattr(result.result, "message", "Action failed")
+        data = await execute(write_context, "get_stock_order", {"stock_order_id": order_id})
+        assert data["stock_order"]["status"] == "OPEN"
+        assert data["stock_order"]["type"] == "SUPPLIER"
+        assert data["stock_order"]["reference"] == reference
+        assert any(item["product_id"] == product["id"] for item in data["products"])
+    finally:
+        if order_id:
+            await _write_request(write_context, f"/consignments/{order_id}", "DELETE")

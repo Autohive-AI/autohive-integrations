@@ -62,7 +62,7 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 ### Lightspeed Retail X-Series
 
-[lightspeed](lightspeed): Read Lightspeed Retail X-Series account details, outlets, products and product families, inventory, sales, customers, suppliers, and supplier stock orders. Includes 13 read-only actions with page cursors, receipt and customer search filters, and stock-order item retrieval. Uses platform OAuth with the read scopes required by these actions.
+[lightspeed](lightspeed): Lightspeed Retail X-Series integration with 13 read actions for account details, outlets, products and families, inventory, sales, customers, suppliers, and stock orders. Includes 3 write actions to create and update customers and create OPEN supplier stock orders with items. Supports page cursors, receipt and customer search, explicit partial-order errors, and writes without automatic retries. Uses platform OAuth with the scopes required by these actions.
 
 ### Dropbox
 

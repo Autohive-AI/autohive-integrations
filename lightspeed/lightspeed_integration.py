@@ -61,3 +61,4 @@ class GetRetailerAction(ActionHandler):
 
 # Register the other read actions after the integration instance exists.
 import read_actions  # noqa: E402, F401
+import write_actions  # noqa: E402, F401
