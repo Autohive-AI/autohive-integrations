@@ -306,11 +306,26 @@ def test_mysql_parses_url_with_encoded_password():
     assert params["host"] == "db.example.com"
     assert params["port"] == 3307
     assert params["user"] == "app"
-    assert params["password"] == "p@ss:word"
+    assert params["password"] == b"p@ss:word"
     assert params["database"] == "shop"
     assert params["local_infile"] is False
     assert params["client_flag"] & db_engines.CLIENT.FOUND_ROWS
     assert params["ssl"].verify_mode == db_engines.ssl.CERT_NONE  # encrypted by default
+
+
+@pytest.mark.parametrize(
+    "netloc_password, sent",
+    [
+        ("p%C3%A4ss-%E5%AF%86%E7%A0%81-%F0%9F%94%91", "päss-密码-🔑".encode()),  # percent-encoded UTF-8
+        ("päss-密码-🔑", "päss-密码-🔑".encode()),  # typed without encoding
+        ("p%E4ss", b"p\xe4ss"),  # other encodings can be given as percent-encoded bytes
+    ],
+)
+def test_mysql_sends_non_ascii_passwords_as_given(netloc_password, sent):
+    params = db_engines.mysql_connect_params(f"mysql://app:{netloc_password}@db.example.com/shop")
+    # PyMySQL would encode a str password as Latin-1, failing on characters outside it.
+    connection = pymysql.connect(**params, defer_connect=True)
+    assert connection.password == sent
 
 
 def test_mysql_preferred_mode_is_an_explicit_opt_out():

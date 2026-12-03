@@ -64,7 +64,7 @@ Connections are encrypted by default (`sslmode=require`), which protects the tra
 
 ### MySQL and MariaDB
 
-A URL. Percent-encode special characters in the user name or password (`@` is `%40`, `:` is `%3A`):
+A URL. Percent-encode special characters in the user name or password (`@` is `%40`, `:` is `%3A`). Passwords with characters outside ASCII are sent as UTF-8, which is how the `mysql` client sends a password typed in a UTF-8 terminal:
 
 ```
 mysql://autohive_reader:password@db.example.com:3306/mydb

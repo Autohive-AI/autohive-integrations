@@ -21,7 +21,7 @@ import ssl
 import tempfile
 import threading
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
-from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, unquote_to_bytes, urlsplit
 
 import certifi
 import psycopg
@@ -577,7 +577,9 @@ def mysql_connect_params(connection_string: str, ca_file: Optional[str] = None) 
         "host": host,
         "port": port,
         "user": unquote(parts.username or ""),
-        "password": unquote(parts.password or ""),
+        # PyMySQL encodes a str password as Latin-1, which fails for most non-ASCII
+        # passwords. Bytes are sent as they are: UTF-8, or the percent-encoded bytes.
+        "password": unquote_to_bytes(parts.password or ""),
         "database": unquote(parts.path.lstrip("/")) or None,
         "charset": "utf8mb4",
         "connect_timeout": CONNECT_TIMEOUT_SECONDS,

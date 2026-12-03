@@ -16,7 +16,7 @@ import json
 import os
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import psycopg
 import pymysql
@@ -401,6 +401,52 @@ def test_sqlserver_runtime_layer_alone_cannot_stop_repeated_commit(db):
         check_read_only_query(sql, "tsql")
     db_engines.run_query(database_type, connection_string, sql, None, 10, 30)
     assert _count(database_type, connection_string) == 0
+
+
+LOGIN = "autohive_sqldb_login"
+DROP_LOGIN = {
+    "sqlserver": f"IF SUSER_ID('{LOGIN}') IS NOT NULL DROP LOGIN {LOGIN}",
+    "postgresql": f"DROP ROLE IF EXISTS {LOGIN}",
+    "mysql": f"DROP USER IF EXISTS '{LOGIN}'@'%'",
+}
+CREATE_LOGIN = {
+    "sqlserver": "CREATE LOGIN {login} WITH PASSWORD = N'{password}', CHECK_POLICY = OFF",
+    "postgresql": "CREATE ROLE {login} LOGIN PASSWORD '{password}'",
+    # The admin connection sends the password as utf8mb4, as the mysql client does.
+    "mysql": "CREATE USER '{login}'@'%' IDENTIFIED BY '{password}'",
+}
+GRANT_LOGIN = {"mysql": [f"GRANT SELECT ON autohive_sqldb_test TO '{LOGIN}'@'%'"]}
+
+
+def _as_login(database_type: str, connection_string: str, password: str) -> str:
+    if database_type == "sqlserver":
+        kept = [
+            part
+            for part in connection_string.split(";")
+            if part and not part.lower().startswith(("user id=", "uid=", "password=", "pwd="))
+        ]
+        return ";".join(kept + [f"User ID={LOGIN}", f"Password={password}"])
+    parts = urlsplit(connection_string)
+    return parts._replace(netloc=f"{LOGIN}:{quote(password, safe='')}@{parts.hostname}:{parts.port}").geturl()
+
+
+# No character here encodes to the UTF-8 byte 0xA0: macOS treats it as a space, so
+# libpq there splits the password when it parses the connection string (Linux does not).
+@pytest.mark.parametrize("password", ["pässwörd-Ünï-1", "密碼-🔑-Test-1"], ids=["accented", "cjk-emoji"])
+async def test_non_ascii_passwords_log_in(db, sql_context, password):
+    database_type, connection_string, _ = db
+    create = CREATE_LOGIN[database_type].format(login=LOGIN, password=password)
+    _admin(database_type, connection_string, [DROP_LOGIN[database_type], create, *GRANT_LOGIN.get(database_type, [])])
+    try:
+        result = await sql_database.execute_action(
+            "query",
+            {"sql": "SELECT 1 AS ok"},
+            sql_context(database_type, _as_login(database_type, connection_string, password)),
+        )
+    finally:
+        _admin(database_type, connection_string, [DROP_LOGIN[database_type]])
+    assert result.type == ResultType.ACTION, result.result
+    assert result.result.data["rows"] == [{"ok": 1}]
 
 
 def test_postgres_requires_tls_unless_disabled(db):
