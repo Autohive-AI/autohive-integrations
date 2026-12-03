@@ -162,9 +162,13 @@ async def test_invalid_ids_never_form_urls(lightspeed_context, action, input_key
     lightspeed_context.fetch.assert_not_awaited()
 
 
-async def test_inventory_read_only_post_and_page_filter(lightspeed_context):
+@pytest.mark.parametrize("has_match", [False, True])
+async def test_inventory_read_only_post_and_page_filter(lightspeed_context, has_match):
+    matching = {"product_id": RECORD_ID, "outlet_id": RECORD_ID, "version": 15, "current_inventory_level": 3}
+    expected = [matching] if has_match else []
     lightspeed_context.fetch.return_value = response(
-        [
+        expected
+        + [
             {"product_id": RECORD_ID, "outlet_id": OTHER_ID, "version": 20, "current_inventory_level": -2},
         ]
     )
@@ -182,8 +186,9 @@ async def test_inventory_read_only_post_and_page_filter(lightspeed_context):
         lightspeed_context,
     )
     assert result.type == ResultType.ACTION
-    assert result.result.data["inventory"] == []
-    assert result.result.data["source_count"] == 1
+    assert result.result.data["inventory"] == expected
+    assert result.result.data["count"] == len(expected)
+    assert result.result.data["source_count"] == 1 + len(expected)
     assert result.result.data["next_after"] == 20
     lightspeed_context.fetch.assert_awaited_once_with(
         BASE + "/inventory",
@@ -288,9 +293,12 @@ async def test_empty_search_is_valid(lightspeed_context):
     assert result.result.data["total_count"] == 0
 
 
-async def test_stock_orders_force_supplier_type_and_retain_filtered_page_cursor(lightspeed_context):
+@pytest.mark.parametrize("has_match", [False, True])
+async def test_stock_orders_force_supplier_type_and_retain_filtered_page_cursor(lightspeed_context, has_match):
+    matching = {"id": OTHER_ID, "supplier_id": RECORD_ID, "version": 15}
+    expected = [matching] if has_match else []
     lightspeed_context.fetch.return_value = response(
-        collection([{"id": RECORD_ID, "supplier_id": OTHER_ID, "version": 19}])
+        collection(expected + [{"id": RECORD_ID, "supplier_id": OTHER_ID, "version": 19}])
     )
     result = await lightspeed.execute_action(
         "list_stock_orders", {"supplier_id": RECORD_ID, "status": "OPEN"}, lightspeed_context
@@ -299,9 +307,10 @@ async def test_stock_orders_force_supplier_type_and_retain_filtered_page_cursor(
     assert query(lightspeed_context)["type"] == ["SUPPLIER"]
     assert query(lightspeed_context)["status"] == ["OPEN"]
     assert "supplier_id" not in query(lightspeed_context)
-    assert result.result.data["stock_orders"] == []
+    assert result.result.data["stock_orders"] == expected
+    assert result.result.data["count"] == len(expected)
     assert result.result.data["next_after"] == 19
-    assert result.result.data["source_count"] == 1
+    assert result.result.data["source_count"] == 1 + len(expected)
 
 
 async def test_stock_order_includes_items_and_item_cursor(lightspeed_context):
