@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from aiohttp import ClientConnectionError
@@ -12,6 +12,7 @@ pytestmark = pytest.mark.unit
 ID = "11111111-1111-1111-1111-111111111111"
 PRODUCT_ID = "22222222-2222-2222-2222-222222222222"
 OTHER_ID = "33333333-3333-3333-3333-333333333333"
+ORDER_ID = "44444444-4444-4444-4444-444444444444"
 BASE = "https://test-store.retail.lightspeed.app/api/2026-10"
 
 
@@ -128,7 +129,7 @@ async def test_create_order_is_open_and_never_sends_received(
 ):
     transport, _ = write_transport
     transport.fetch.side_effect = [
-        response({"data": {"id": ID, "type": "SUPPLIER", "status": "OPEN"}}),
+        response({"data": {"id": ORDER_ID, "type": "SUPPLIER", "status": "OPEN"}}),
         response({"data": {"product_id": PRODUCT_ID, "count": "2.5"}}),
     ]
     inputs = order_inputs(
@@ -136,7 +137,12 @@ async def test_create_order_is_open_and_never_sends_received(
     )
     result = await lightspeed.execute_action("create_stock_order", inputs, lightspeed_context)
     assert result.type == ResultType.ACTION
+    assert result.result.data["stock_order"]["id"] == ORDER_ID
     assert result.result.data["products_count"] == 1
+    assert [request.args[0] for request in transport.fetch.await_args_list] == [
+        BASE + "/consignments",
+        BASE + f"/consignments/{ORDER_ID}/products",
+    ]
     header = transport.fetch.call_args_list[0].kwargs["json"]
     assert header == {
         "data": {
@@ -152,6 +158,37 @@ async def test_create_order_is_open_and_never_sends_received(
     assert item == {"data": {"product_id": PRODUCT_ID, "count": "2.5", "cost": serialized_cost}}
     assert "received" not in item["data"]
     assert all(call.kwargs["method"] == "POST" for call in transport.fetch.call_args_list)
+
+
+async def test_create_order_with_50_products(lightspeed_context, write_transport):
+    transport, _ = write_transport
+    products = [{"product_id": f"00000000-0000-0000-0000-{index:012d}", "count": index} for index in range(1, 51)]
+    created = {"id": ORDER_ID, "type": "SUPPLIER", "status": "OPEN"}
+    acknowledgements = [{"product_id": product["product_id"], "count": str(product["count"])} for product in products]
+    transport.fetch.side_effect = [response({"data": created})] + [
+        response({"data": item}) for item in acknowledgements
+    ]
+
+    result = await lightspeed.execute_action("create_stock_order", order_inputs(products=products), lightspeed_context)
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"stock_order": created, "products": acknowledgements, "products_count": 50}
+    assert transport.fetch.await_count == 51
+    assert transport.fetch.await_args_list[0] == call(
+        BASE + "/consignments",
+        method="POST",
+        headers={"Accept": "application/json"},
+        json={"data": {"name": "Test order", "outlet_id": ID, "type": "SUPPLIER", "status": "OPEN"}},
+    )
+    assert transport.fetch.await_args_list[1:] == [
+        call(
+            BASE + f"/consignments/{ORDER_ID}/products",
+            method="POST",
+            headers={"Accept": "application/json"},
+            json={"data": item},
+        )
+        for item in acknowledgements
+    ]
 
 
 @pytest.mark.parametrize(
