@@ -53,6 +53,8 @@ def _record(payload: Any, label: str) -> dict[str, Any]:
 
 def _includes(payload: Any) -> dict[str, Any]:
     value = payload.get("includes", {}) if isinstance(payload, dict) else {}
+    if value is None:
+        return {}
     if not isinstance(value, dict):
         raise ValueError("Lightspeed returned invalid related records.")
     return value
