@@ -122,14 +122,17 @@ async def test_uncertain_update_response_is_not_success(lightspeed_context, writ
     assert "retrying" in result.result.message
 
 
-async def test_create_order_is_open_and_never_sends_received(lightspeed_context, write_transport):
+@pytest.mark.parametrize("cost,serialized_cost", [(0, "0"), (12.34, "12.34")])
+async def test_create_order_is_open_and_never_sends_received(
+    lightspeed_context, write_transport, cost, serialized_cost
+):
     transport, _ = write_transport
     transport.fetch.side_effect = [
         response({"data": {"id": ID, "type": "SUPPLIER", "status": "OPEN"}}),
         response({"data": {"product_id": PRODUCT_ID, "count": "2.5"}}),
     ]
     inputs = order_inputs(
-        supplier_id=OTHER_ID, reference="TEST-1", products=[{"product_id": PRODUCT_ID, "count": 2.5, "cost": 0}]
+        supplier_id=OTHER_ID, reference="TEST-1", products=[{"product_id": PRODUCT_ID, "count": 2.5, "cost": cost}]
     )
     result = await lightspeed.execute_action("create_stock_order", inputs, lightspeed_context)
     assert result.type == ResultType.ACTION
@@ -146,7 +149,7 @@ async def test_create_order_is_open_and_never_sends_received(lightspeed_context,
         }
     }
     item = transport.fetch.call_args_list[1].kwargs["json"]
-    assert item == {"data": {"product_id": PRODUCT_ID, "count": "2.5", "cost": "0"}}
+    assert item == {"data": {"product_id": PRODUCT_ID, "count": "2.5", "cost": serialized_cost}}
     assert "received" not in item["data"]
     assert all(call.kwargs["method"] == "POST" for call in transport.fetch.call_args_list)
 
