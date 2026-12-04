@@ -1,0 +1,160 @@
+# CarJam
+
+Look up New Zealand vehicles with your own CarJam Developer API key.
+
+## Actions and charges
+
+| Action | Charge | Purpose |
+| --- | --- | --- |
+| `get_vehicle` — Get Vehicle (Paid) | **Paid in production.** Free in the test environment. | Vehicle details, registration, WOF/COF and odometer data, with optional products. |
+| `get_service_status` — Get Service Status (Not Paid) | **Not paid.** | Public CarJam, Motor Vehicle Register and PPSR availability. No vehicle search and no API key sent. |
+
+Production vehicle queries charge the CarJam account associated with the user's API key.
+Basic vehicle information is a paid component. PPSR and RUC history add charges.
+Past-plate PPSR searches add a PPSR charge for each past plate searched.
+Cached lookups and lookups that find no vehicle can also incur charges.
+The total depends on requested products, volume, cache use and the user's agreement.
+See [CarJam pricing](https://www.carjam.co.nz/dev/api-pricing/) for current NZD rates, excluding GST.
+This integration does not estimate prices or charge through Autohive billing.
+
+All optional products are off by default. There are no background queries or paid connection checks.
+The service status action does not verify the API key, account balance, spending cap or product access.
+The integration requires a configured connection for both actions because the SDK validates custom auth before execution.
+
+## Authentication
+
+1. Register on [CarJam](https://www.carjam.co.nz/dev/).
+2. Apply for a Development Connection and wait for approval.
+3. Generate a Developer API key.
+4. Connect CarJam in Autohive and enter the key in **Developer API key**.
+5. Select **production** for paid real data, or **test** for free test data.
+
+The production environment is the default. Test requires a separate test membership,
+approved Development Connection and test API key. See [Getting started](https://www.carjam.co.nz/dev/).
+The test site uses the public HTTP Basic credentials `test` / `test`; the integration sends these automatically only to the test host.
+An Account API key is not required because this integration does not purchase reports.
+No OAuth scopes are requested.
+
+The runtime auth envelope is `{"auth_type": "Custom", "credentials": {"api_key": "…", "environment": "test"}}`.
+The integration uses `context.fetch()` with query parameters for vehicle and product options on `/api/car/`.
+It sends the API key as a form-encoded POST field in the request body, not in the URL. The vehicle reference documents GET parameters;
+a non-billable invalid-key check also confirmed that this endpoint reads form-encoded POST keys.
+Successful POST vehicle queries and all optional request flags were also checked with an approved test key.
+Do not enable HTTP body logging. Keep keys on the server and in uncommitted `.env` files for local tests.
+Review CarJam's [key security and monthly cap guidance](https://www.carjam.co.nz/dev/api-key-security/).
+
+## Get Vehicle (Paid)
+
+Required input: `plate`, a New Zealand registration plate or VIN. Letters become uppercase and spaces are removed.
+
+| Optional input | Default | Effect |
+| --- | --- | --- |
+| `include_ppsr` | `false` | Adds a paid production PPSR money-owing check. |
+| `include_past_plate_ppsr` | `false` | Adds one production PPSR charge per past plate. Requires `include_ppsr=true`. |
+| `include_ruc_history` | `false` | Adds paid production RUC history where applicable. |
+| `include_fuel_info` | `false` | Requests FuelSaver/Motfuel data where available as part of the paid lookup. |
+| `include_warnings` | `false` | Requests recalls, write-off notices and other warnings where available. |
+| `include_damage_warnings` | `false` | Requests fire, water and write-off data where available. |
+| `use_cache` | `false` | Allows CarJam basic data up to one day old. Still paid in production. CarJam does not apply this setting to personalised plates. |
+
+Examples:
+
+```json
+{"plate": "CBC193"}
+```
+
+```json
+{"plate": "CBC193", "include_ppsr": true, "include_ruc_history": true}
+```
+
+`CBC193` was verified in CarJam's test environment. An arbitrary sample such as `ABC123`
+can be absent from the test data even with a valid API key. Use a plate from CarJam's
+test plates page if a test example is no longer available.
+
+The result contains `vehicle_data`, `environment` and `attribution`.
+`vehicle_data.idh` contains `vehicle`, `header` and `odometer_history`.
+The `hidh` and other `h`-prefixed sections contain readable translations when available.
+Optional sections include `ppsr`, `ppsr_details`, `money_owing`, `irh`, `hirh`, `motfuel`, `warnings` and `flood`.
+Sections can be absent, empty, objects or arrays as returned by CarJam.
+`charges.cents`, when returned, is the provider charge in **NZD cents**, not USD.
+Dates retain CarJam's UNIX timestamps and coded values retain their provider meaning.
+An unknown, possible or probable money-owing match is not a clear result.
+Current-owner and ownership-history requests are disabled; owner sections are excluded from results.
+
+## Get Service Status (Not Paid)
+
+No inputs. Calls only `/api/availability/`, with no API key or vehicle identifier.
+Returns the booleans `carjam`, `mvr`, `ppsr` and `alive`, plus `environment` and `attribution`.
+`false` means the provider reports a service as unavailable; it does not mean a vehicle lookup failed.
+This is not a paid PPSR search. A successful status check does not guarantee a later query will succeed.
+XML is parsed with `defusedxml` to reject external entities.
+
+## Errors and rate limits
+
+CarJam can return API errors with HTTP `200`. The integration checks the response body.
+It returns safe errors for invalid keys, provider failures, missing vehicles and invalid response shapes.
+The provider code `err-motochek-plate-or-vin-not-found` identifies a missing plate or VIN,
+not an API key, balance or account-access failure. In the test environment, choose a supported test plate.
+It does not return raw provider error text, request URLs or headers.
+On `err-too-many-requests`, it waits two seconds and retries once. CarJam documents that this response is not charged.
+Other application errors and HTTP `429` responses are not retried by this integration.
+The SDK can retry transient network failures according to the supplied execution context's request configuration.
+Those failures can occur after a request was charged. Check CarJam API usage before repeating an uncertain lookup.
+Live tests disable SDK network retries.
+
+The published limit is 30 requests per rolling 10 seconds per Development Connection, shared by all its API keys.
+Keep workflow traffic below this limit. See [throttling](https://www.carjam.co.nz/dev:page?t=throttling).
+
+## Data use and release requirement
+
+Display **Data supplied by CarJam – carjam.co.nz** wherever results are shown.
+Every successful result includes this attribution.
+
+CarJam's [API terms](https://www.carjam.co.nz/cms/developer-connection-api-terms-and-conditions/)
+restrict automated systems to transient use for the immediate user request.
+Saving vehicle data in workflow execution history, conversation history, logs, databases or other stores
+requires prior written CarJam consent. Personal Motor Vehicle Register information has further restrictions.
+This integration creates no local vehicle-data cache or log, but it cannot control Autohive platform retention.
+Before production release, confirm that platform data handling meets the terms or obtain the required written consent.
+A user-provided API key does not remove these restrictions.
+
+## Development and tests
+
+Requires Python 3.13+ and released SDK `~=2.1.0`. Use the repository's shared pytest configuration.
+
+From the repository root:
+
+```bash
+hiveup --version
+hiveup validate carjam
+hiveup test carjam
+```
+
+For PR work, add `--base-ref <actual-fetched-target-ref>` to validation.
+Without a base ref, history-aware README and version checks are skipped.
+
+Prepare a separate integration test environment:
+
+```bash
+uv venv --python 3.13 .venv
+uv pip install --python .venv/Scripts/python.exe -r requirements-test.txt -r carjam/requirements.txt
+.venv/Scripts/python.exe -m pytest carjam/tests/test_carjam_integration.py -m "integration and not destructive"
+```
+
+On Linux/macOS, use `.venv/bin/python` instead of `.venv/Scripts/python.exe`.
+Set these variables in an uncommitted root `.env`; blank templates are in root `.env.example`:
+
+- `CARJAM_TEST_API_KEY`: key from an approved **test** Development Connection.
+- `CARJAM_TEST_PLATE`: plate from `https://test.carjam.co.nz/?testplates=1`.
+
+The public production status test needs no real credential and makes no paid query.
+Vehicle tests always use the free test host and skip if credentials or a test plate are absent.
+Offline tests use synthetic data based on documented field names; no live vehicle results are stored as fixtures.
+The icon is the official [CarJam favicon](https://www.carjam.co.nz/favicon.png), resized to 512×512.
+
+## API references
+
+- [Vehicle queries](https://www.carjam.co.nz/dev/vehicle-queries/)
+- [Service availability](https://www.carjam.co.nz/dev:page?t=availability)
+- [Rate limits](https://www.carjam.co.nz/dev:page?t=throttling)
+- [Pricing](https://www.carjam.co.nz/dev/api-pricing/)

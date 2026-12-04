@@ -72,6 +72,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [calendly](calendly): Scheduling and appointment management integration with Calendly API v2 for managing scheduled events, event types, invitees, availability, and webhooks. Supports user information retrieval, event type discovery (list and get event type details), scheduled event management (list, get, cancel events with filtering by date, status, and invitee email), invitee tracking (list and get invitee details with questions and answers), availability checking (get available times for event types, user busy times, and availability schedules), organization membership listing, webhook management (list, get, create, delete webhook subscriptions), and routing form operations (list forms, get details, list submissions). Features OAuth 2.0 platform authentication with access based on subscription level (Free, Standard+, Teams/Enterprise), URI-based resource references, and pagination support. Includes 20 actions covering users, event types, scheduled events, invitees, availability, organization, webhooks, and routing forms. Ideal for scheduling automation, calendar integration, appointment tracking, and meeting management workflows.
 
+### CarJam
+
+[carjam](carjam): New Zealand vehicle lookup with a user-provided Developer API key. Includes a paid production vehicle action with optional PPSR, RUC history, fuel data and warnings, plus a service status action that is not paid. All additional lookup options are off by default. Supports the free CarJam test environment. See the integration README for charges and data-use restrictions.
+
 ### Circle
 
 [circle](circle): Comprehensive integration with Circle.so community platform for managing posts, members, spaces, and events. Features searching and creating posts with markdown-to-TipTap conversion, member management with email search and profile access, space discovery and filtering by type, event tracking for upcoming/past community events, and comment operations for engagement. Includes comprehensive error handling, pagination support, and access to community-wide information and statistics.

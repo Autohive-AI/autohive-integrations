@@ -1,0 +1,121 @@
+{
+  "name": "carjam",
+  "display_name": "CarJam",
+  "version": "1.0.0",
+  "description": "Look up New Zealand vehicles with your own CarJam API key. Vehicle lookups are paid in production. Service status checks are not paid.",
+  "entry_point": "carjam_api.py",
+  "supports_billing": false,
+  "auth": {
+    "type": "custom",
+    "title": "CarJam Developer API Key",
+    "fields": {
+      "type": "object",
+      "properties": {
+        "api_key": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "format": "password",
+          "label": "Developer API key",
+          "help_text": "Generate a key from your approved CarJam Development Connection. Production lookups charge your CarJam account. Use a separate test key for the free test environment. https://www.carjam.co.nz/dev/"
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["production", "test"],
+          "default": "production",
+          "label": "Environment",
+          "help_text": "Production vehicle lookups are paid. Test uses free test data and requires a test API key."
+        }
+      },
+      "required": ["api_key"],
+      "additionalProperties": false
+    }
+  },
+  "actions": {
+    "get_vehicle": {
+      "display_name": "Get Vehicle (Paid)",
+      "description": "PAID in production: looks up a New Zealand registration plate or VIN and charges the CarJam account linked to your API key. Includes basic vehicle, registration, WOF/COF and odometer data where available. PPSR and RUC history add charges; past-plate PPSR adds a charge per plate. Cached and vehicle-not-found lookups can also incur charges. Rates depend on your CarJam agreement. NOT PAID in the test environment, which returns test data only. https://www.carjam.co.nz/dev/api-pricing/",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "plate": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 -]*$",
+            "description": "New Zealand registration plate or VIN. Spaces are removed and letters converted to uppercase."
+          },
+          "include_ppsr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Additional PAID component in production: check PPSR for money owing. Unknown or possible matches do not mean no money is owed."
+          },
+          "include_past_plate_ppsr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Additional PAID component in production: one PPSR charge for each past plate searched. Requires include_ppsr=true."
+          },
+          "include_ruc_history": {
+            "type": "boolean",
+            "default": false,
+            "description": "Additional PAID component in production: include Road User Charges history where the vehicle is subject to RUC."
+          },
+          "include_fuel_info": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include FuelSaver/Motfuel information where available. Part of this PAID production lookup; your CarJam terms determine charges."
+          },
+          "include_warnings": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include recalls, write-off notices and other warnings where available. Part of this PAID production lookup."
+          },
+          "include_damage_warnings": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include fire, water and write-off data where available. Part of this PAID production lookup."
+          },
+          "use_cache": {
+            "type": "boolean",
+            "default": false,
+            "description": "Use CarJam basic data cached for up to one day. This is still PAID in production and may be out of date. CarJam does not apply this option to personalised plates. Default false requests live data."
+          }
+        },
+        "required": ["plate"],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "vehicle_data": {
+            "type": "object",
+            "description": "CarJam response sections for requested products. idh contains vehicle, header and odometer_history. h-prefixed sections contain readable translations. Optional sections may be empty or absent. charges.cents, when returned, is the provider charge in NZD cents, not USD. Dates retain CarJam UNIX timestamps. Owner sections are excluded.",
+            "additionalProperties": true
+          },
+          "environment": {"type": "string", "enum": ["production", "test"]},
+          "attribution": {"type": "string", "description": "Display this attribution with CarJam data."}
+        },
+        "required": ["vehicle_data", "environment", "attribution"],
+        "additionalProperties": false
+      }
+    },
+    "get_service_status": {
+      "display_name": "Get Service Status (Not Paid)",
+      "description": "NOT PAID: checks CarJam, Motor Vehicle Register and PPSR service availability. Calls only the public service status endpoint and sends no API key. Does not look up vehicles, run a paid PPSR search, validate your API key or confirm your account balance. A service can fail after this check.",
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "carjam": {"type": "boolean", "description": "Whether the CarJam website is available."},
+          "mvr": {"type": "boolean", "description": "Whether the Motor Vehicle Register is available."},
+          "ppsr": {"type": "boolean", "description": "Whether the PPSR service is available. This is not a money-owing check."},
+          "alive": {"type": "boolean", "description": "Whether all services are available."},
+          "environment": {"type": "string", "enum": ["production", "test"]},
+          "attribution": {"type": "string", "description": "Display this attribution with CarJam data."}
+        },
+        "required": ["carjam", "mvr", "ppsr", "alive", "environment", "attribution"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
