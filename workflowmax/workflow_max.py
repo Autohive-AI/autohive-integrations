@@ -29,6 +29,7 @@ async def request(
     payload: dict[str, Any] | None = None,
 ) -> Any:
     """Use platform OAuth; never replay writes or expose provider error bodies."""
+    # API v2 endpoint contracts specify account-id; the general help article uses account_id.
     kwargs: dict[str, Any] = {
         "method": method,
         "headers": {"account-id": account_id, "Accept": "application/json"},

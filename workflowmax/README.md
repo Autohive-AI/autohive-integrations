@@ -27,7 +27,7 @@ The application owner must register Autohive's exact HTTPS callback and configur
 
 The scopes follow WorkflowMAX's documented authorisation request. `workflowmax` permits API use; the identity scopes support sign-in, and `offline_access` enables refresh. A free trial is eligible for API access; continued use requires an active eligible organisation.
 
-Each action takes `account_id`, the organisation UUID associated with the connection, and sends the API v2 **`account-id` header**. WorkflowMAX documents that the organisation UUID is included in the issued JWT. Inspect tokens only with trusted local or platform tooling. `get_me` confirms the user and organisation after connecting.
+Each action takes `account_id`, the organisation UUID associated with the connection, and sends the API v2 **`account-id` header**. The [API v2 GET Me contract](https://api-docs.workflowmax.com/settings/me/get-v2-me) explicitly declares this header. The general authentication help article uses `account_id`; this integration follows the versioned endpoint contract. Live header verification remains pending OAuth setup. WorkflowMAX documents that the organisation UUID is included in the issued JWT. Inspect tokens only with trusted local or platform tooling. `get_me` confirms the user and organisation after connecting.
 
 If Connect reports a missing Client ID or redirects to Xero, the existing platform provider needs configuration for the current WorkflowMAX service. This cannot be repaired by uploading an integration ZIP. OAuth setup and refresh must be verified before release.
 
@@ -94,7 +94,7 @@ Fields below are additional to required `account_id`. An asterisk marks required
 | `list_suppliers` | `name`, `updated_since`, `status`, `includes`, `page`, `page_size`, `sort`, `order` |
 
 
-Create client requires a company/client name; individual-only and complex billing setup are outside this first release. Job creation requires client UUID, job name, status UUID, start and due dates, and priority. Updates send only supplied fields; zero and false are preserved. Omitted fields are unchanged; explicit null clearing is not supported. Client manager keys differ between create (`clientManagerUuid`) and update (`clientManagerUUID`) in the published v2 contracts.
+Create client requires a company/client name; individual-only and complex billing setup are outside this first release. Job creation requires client UUID, job name, status UUID, start and due dates, and priority. Update Job changes metadata, schedule, status, category, managers and custom fields; staff reassignment is outside this action. Updates send only supplied fields; zero and false are preserved. Omitted fields are unchanged; explicit null clearing is not supported. Client manager keys differ between create (`clientManagerUuid`) and update (`clientManagerUUID`) in the published v2 contracts.
 
 Timesheets require the **job-task UUID**, not the catalogue task UUID. Supply either positive `minutes` or both `start_time` and `end_time`. The selected timing fields must match the organisation's timesheet entry mode: duration uses `minutes`, Start/Finish uses `start_time` and `end_time`. Dates use `YYYY-MM-DD`; times use `HH:MM`. Job identifiers may be UUIDs or job numbers. Other IDs are provider UUIDs. `includes` and status filters accept the endpoint-specific comma-separated values described in the config.
 

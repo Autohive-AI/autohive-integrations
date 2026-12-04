@@ -1,7 +1,7 @@
 {
   "name": "WorkflowMAX",
   "display_name": "WorkflowMAX",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Manage WorkflowMAX clients, jobs, job notes and timesheets, and retrieve staff, tasks, quotes, invoices, suppliers and purchase orders using API v2.",
   "entry_point": "workflow_max.py",
   "supports_connected_account": false,
@@ -976,7 +976,7 @@
     },
     "update_job": {
       "display_name": "Update Job",
-      "description": "Update the details of a job identified by its unique UUID. You can modify general job information (client, contact, description, status, category), schedule data (start date, due date, priority), assigned staff or managers, and any other editable fields supported by the job \u2014 effectively mirroring the \u201cEdit job\u201d functionality in the UI. This enables changes to a job\u2019s metadata, scheduling or workflow state without recreating it.",
+      "description": "Update supported job metadata, schedule, status, category, manager and custom field values. Staff assignment changes are not supported by this action.",
       "input_schema": {
         "type": "object",
         "properties": {
