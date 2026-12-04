@@ -1,0 +1,2038 @@
+{
+  "name": "WorkflowMAX",
+  "display_name": "WorkflowMAX",
+  "version": "1.0.1",
+  "description": "Manage WorkflowMAX clients, jobs, job notes and timesheets, and retrieve staff, tasks, quotes, invoices, suppliers and purchase orders using API v2.",
+  "entry_point": "workflow_max.py",
+  "supports_connected_account": false,
+  "supports_billing": false,
+  "auth": {
+    "type": "platform",
+    "provider": "WorkflowMax",
+    "scopes": [
+      "openid",
+      "profile",
+      "email",
+      "workflowmax",
+      "offline_access"
+    ]
+  },
+  "actions": {
+    "get_me": {
+      "display_name": "Get My Profile",
+      "description": "Get the authenticated WorkflowMAX user and organisation context.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      }
+    },
+    "list_staff": {
+      "display_name": "List Staff",
+      "description": "Retrieves a list of all staff members configured in the account. Each entry includes key details such as name, email, and basic settings like cost and billing rates. This endpoint is useful for populating staff selectors or syncing user data with external systems. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: active, deleted"
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response. Available options: contact-details, custom-task-rates, historic-rates, capacity"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "staff",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "list_tasks": {
+      "display_name": "List Tasks",
+      "description": "Retrieves a list of all tasks configured in the account settings. Each task includes metadata such as the name, description, billing rate, and whether it is billable. Use this endpoint to display or manage the available task options when creating or editing jobs via the API. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "name": {
+            "type": "string",
+            "description": "Filter tasks by task name."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: active, deleted."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: custom-client-rates, custom-staff-rates, historic-rates"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "tasks",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "list_job_categories": {
+      "display_name": "List Job Categories",
+      "description": "Retrieves a list of all job categories configured in the account settings. Each category includes attributes such as the category name and any associated metadata. This endpoint is useful for displaying available categories when creating or managing jobs via the API. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: active, deleted."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "categories",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "list_clients": {
+      "display_name": "List Clients",
+      "description": "Retrieves a list of all clients in the account, including basic details such as name, client UUID, and key contact information. This endpoint supports filtering and pagination, and is commonly used to populate client selectors or to sync client data with other systems. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "name": {
+            "type": "string",
+            "description": "Filter clients by client name."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: archived, active"
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: addresses, contacts, contact-details, billing-details, client-groups, client-relationships, custom-fields, notes, documents"
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "clients",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "get_client": {
+      "display_name": "Get Client",
+      "description": "Retrieves the full details of a specific client by their unique UUID. The response includes all client-related fields, including contact and billing details, tax settings, and any linked metadata. Use this endpoint when viewing or editing client information within an integration or custom interface.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: addresses, contacts, contact-details, billing-details, client-groups, client-relationships, custom-fields, notes, documents"
+          }
+        },
+        "required": [
+          "account_id",
+          "client_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "client"
+        ]
+      }
+    },
+    "create_client": {
+      "display_name": "Create Client",
+      "description": "Create a named WorkflowMAX client with optional contact details, managers and custom fields.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "name": {
+            "type": "string",
+            "description": "Required if business structure is not individual.",
+            "minLength": 1
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Required if business structure type is individual. Only applicable when the business structure is individual."
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Required if business structure type is individual. Only applicable when the business structure is individual."
+          },
+          "email": {
+            "type": "string",
+            "description": "The email address of the client."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone number of the client."
+          },
+          "website": {
+            "type": "string",
+            "description": "The website URL of the client."
+          },
+          "referral_source": {
+            "type": "string",
+            "description": "The source from which the client was referred. characters."
+          },
+          "client_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the client manager responsible for this client. It must be an active staff in the organization."
+          },
+          "job_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the job manager responsible for this client. It must be an active staff in the organization."
+          },
+          "favorite": {
+            "type": "boolean",
+            "description": "Indicate whether the client is marked as favorite."
+          },
+          "export_code": {
+            "type": "string",
+            "description": "A code used for export or integration purposes related to the client."
+          },
+          "custom_fields": {
+            "type": "array",
+            "description": "A set of user-defined fields allowing the inclusion of additional client-specific data.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "description": "The unique identifier of the custom field."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name of the custom field."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "The value of the custom field."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "account_id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "client"
+        ]
+      }
+    },
+    "update_client": {
+      "display_name": "Update Client",
+      "description": "Updates the details of an existing client record identified by its unique identifier. This endpoint is typically used to reflect changes to client information such as contact details, billing address, or account settings. Note that this operation replaces the existing record data, so ensure all required fields are included in the request payload to avoid unintended data loss.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Not nullable if business structure is not individual."
+          },
+          "first_name": {
+            "type": "string",
+            "description": "Not nullable if business structure type is individual. Only applicable when the business structure is individual."
+          },
+          "last_name": {
+            "type": "string",
+            "description": "Not nullable if business structure type is individual. Only applicable when the business structure is individual."
+          },
+          "email": {
+            "type": "string",
+            "description": "The email address of the client."
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone number of the client."
+          },
+          "website": {
+            "type": "string",
+            "description": "The website URL of the client."
+          },
+          "referral_source": {
+            "type": "string",
+            "description": "The source from which the client was referred. characters."
+          },
+          "client_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the client manager responsible for this client. It must be an active staff in the organization."
+          },
+          "job_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the job manager responsible for this client. It must be an active staff in the organization."
+          },
+          "favorite": {
+            "type": "boolean",
+            "description": "Indicate whether the client is marked as favorite."
+          },
+          "export_code": {
+            "type": "string",
+            "description": "A code used for export or integration purposes related to the client."
+          },
+          "custom_fields": {
+            "type": "array",
+            "description": "A set of user-defined fields allowing the inclusion of additional client-specific data.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "description": "The unique identifier of the custom field."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name of the custom field."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "The value of the custom field."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "account_id",
+          "client_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "client"
+        ]
+      }
+    },
+    "list_jobs": {
+      "display_name": "List Jobs",
+      "description": "Retrieves a list of jobs in the system, including high-level details such as job ID, name, status, client, and important dates. Common use cases include syncing job data to external systems, generating summary reports, or displaying job lists in custom dashboards. Supports filtering by client, job status, and other attributes, and includes pagination for large datasets. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "Filter jobs by clients. Only the jobs of the client are returned. Must be a valid client UUID.",
+            "format": "uuid"
+          },
+          "staff_id": {
+            "type": "string",
+            "description": "Filter jobs by assigned staff. Only the jobs assigned to the staff are returned. Must be a valid staff UUID.",
+            "format": "uuid"
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "deleted_since": {
+            "type": "string",
+            "description": "Filters results by last deleted date from the specified date. Format: YYYY-MM-DD. It will only return limited information including UUID, job number, name, deletedAt."
+          },
+          "created_from": {
+            "type": "string",
+            "description": "Filters results by creation date starting from the specified date. Format: YYYY-MM-DD."
+          },
+          "created_to": {
+            "type": "string",
+            "description": "Filters results by creation date up to the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: standard, on-hold, completed, cancelled, deleted."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: custom-fields, tasks, costs, notes, documents, staff, phases, milestones, quotes, invoices, purchase-orders."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "jobs",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "get_job": {
+      "display_name": "Get Job",
+      "description": "Returns detailed information about a specific job, including its tasks, costs, milestones, assigned staff, and billing settings. Typically used when viewing or syncing a full job record, preparing job-based invoices, or analyzing performance metrics for a particular project.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID or job number."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: custom-fields, tasks, costs, notes, documents, staff, phases, milestones, quotes, invoices, purchase-orders, timesheets"
+          }
+        },
+        "required": [
+          "account_id",
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "job"
+        ]
+      }
+    },
+    "create_job": {
+      "display_name": "Create Job",
+      "description": "Creates a new job in WorkflowMax, allowing you to define its core attributes such as client, job number, start and due dates, budget settings, and default job configurations. This endpoint is typically used when setting up a new project or engagement via integrations or internal workflow automation. It ensures new jobs are instantiated with the correct parameters and ready for task assignment, time tracking, or billing.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The unique identifier of the client associated with the job. It must be an active client in the organization."
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The unique identifier of the contact associated with the job. It must be an active contact in the organization."
+          },
+          "job_number": {
+            "type": "string",
+            "description": "A unique identifier of the job. It is mandatory if Manually Allocate job number is enabled in the setting."
+          },
+          "job_name": {
+            "type": "string",
+            "description": "The name or title of the job, used for identification and display purposes."
+          },
+          "client_order_number": {
+            "type": "string",
+            "description": "A unique identifier assigned by the client to track the order associated with this job."
+          },
+          "budget": {
+            "type": "number",
+            "description": "The allocated budget for the job, specified as a numeric value in the appropriate currency."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description of the job."
+          },
+          "status_id": {
+            "type": "string",
+            "description": "The unique identifier of the job status. It must be an active job status as set in the organization."
+          },
+          "job_category_id": {
+            "type": "string",
+            "description": "The unique identifier of the job category. It must be an active job category as set in the organization."
+          },
+          "exclude_from_estimated_billings": {
+            "type": "boolean",
+            "description": "Indicate whether the job is excluded from estimated billing."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The start date of the job. Format: YYYY-MM-DD."
+          },
+          "due_date": {
+            "type": "string",
+            "description": "The end date of the job. Format: YYYY-MM-DD."
+          },
+          "priority": {
+            "type": "string",
+            "description": "The priority of the job. Possible values: Low, Normal, High, Immediate.",
+            "enum": [
+              "Low",
+              "Normal",
+              "High",
+              "Immediate"
+            ]
+          },
+          "client_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the client manager assigned to the job. It must be an active staff in the organization."
+          },
+          "job_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the job manager assigned to the job. It must be an active staff in the organization."
+          },
+          "staff_assigned": {
+            "type": "array",
+            "description": "List or count of staff members assigned to this job. Format and type depend on implementation.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "UUID": {
+                  "type": "string",
+                  "description": "The unique identifier of the staff who is assigned to the job. It must be an active staff in the organization."
+                }
+              }
+            }
+          },
+          "custom_fields": {
+            "type": "array",
+            "description": "List of custom fields with values.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "UUID": {
+                  "type": "string",
+                  "description": "The unique identifier of the custom field."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "The value of the custom field."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "account_id",
+          "client_id",
+          "job_name",
+          "status_id",
+          "start_date",
+          "due_date",
+          "priority"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "job"
+        ]
+      }
+    },
+    "update_job": {
+      "display_name": "Update Job",
+      "description": "Update the details of a job identified by its unique UUID. You can modify general job information (client, contact, description, status, category), schedule data (start date, due date, priority), assigned staff or managers, and any other editable fields supported by the job \u2014 effectively mirroring the \u201cEdit job\u201d functionality in the UI. This enables changes to a job\u2019s metadata, scheduling or workflow state without recreating it.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID or job number."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The unique identifier of the client associated with the job. It must be an active client in the organization."
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The unique identifier of the contact associated with the job. It must be an active contact in the organization."
+          },
+          "job_number": {
+            "type": "string",
+            "description": "A unique identifier of the job. It is not nullable if Manually Allocate job number is enabled in the setting. The value will be ignored when setting is configured to auto job number."
+          },
+          "job_name": {
+            "type": "string",
+            "description": "The name or title of the job, used for identification and display purposes."
+          },
+          "client_order_number": {
+            "type": "string",
+            "description": "A unique identifier assigned by the client to track the order associated with this job."
+          },
+          "budget": {
+            "type": "number",
+            "description": "The allocated budget for the job, specified as a numeric value in the appropriate currency."
+          },
+          "description": {
+            "type": "string",
+            "description": "The description of the job."
+          },
+          "status_id": {
+            "type": "string",
+            "description": "The unique identifier of the job status. It must be an active job status as set in the organization."
+          },
+          "job_category_id": {
+            "type": "string",
+            "description": "The unique identifier of the job category. It must be an active job category as set in the organization."
+          },
+          "exclude_from_estimated_billings": {
+            "type": "boolean",
+            "description": "Indicate whether the job is excluded from estimated billing."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The start date of the job. Format: YYYY-MM-DD."
+          },
+          "due_date": {
+            "type": "string",
+            "description": "The end date of the job. Format: YYYY-MM-DD."
+          },
+          "priority": {
+            "type": "string",
+            "description": "The priority of the job. Possible values: Low, Normal, High, Immediate."
+          },
+          "client_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the client manager assigned to the job. It must be an active staff in the organization."
+          },
+          "job_manager_id": {
+            "type": "string",
+            "description": "The unique identifier of the job manager assigned to the job. It must be an active staff in the organization."
+          },
+          "custom_fields": {
+            "type": "array",
+            "description": "List of custom fields with values.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "UUID": {
+                  "type": "string",
+                  "description": "The unique identifier of the custom field."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "The value of the custom field."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "account_id",
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "job"
+        ]
+      }
+    },
+    "list_job_notes": {
+      "display_name": "List Job Notes",
+      "description": "Provides a list of job notes with optional filters. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "Filter job notes by client. Only the job notes of the client are returned. Must be an active client UUID."
+          },
+          "job_id": {
+            "type": "string",
+            "description": "Filter job notes by job. Only the job notes of the job are returned. Must be an active job UUID."
+          },
+          "job_task": {
+            "type": "string",
+            "description": "Filter job notes by client. Only the notes of the job task are returned. Must be an active job task UUID."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "notes",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "add_job_note": {
+      "display_name": "Add Job Note",
+      "description": "Creates a new note associated with a specific job or task. This endpoint is often used to record comments, meeting summaries, or automated system updates directly into WorkflowMax from integrated tools.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "job_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID or job number."
+          },
+          "job_task_id": {
+            "type": "string",
+            "description": "The unique identifier of the job task associated with the note. It must be a valid job task in the job."
+          },
+          "phase_id": {
+            "type": "string",
+            "description": "The unique identifier of the job phase associated with the note. It must be a valid phase in the job."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the job note."
+          },
+          "note": {
+            "type": "string",
+            "description": "The details of the job note."
+          },
+          "created_by_id": {
+            "type": "string",
+            "description": "The unique identifier of the staff who created this job note. It will be the staff who triggered the API request by default if not provided."
+          }
+        },
+        "required": [
+          "account_id",
+          "job_id",
+          "title",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "note"
+        ]
+      }
+    },
+    "list_timesheets": {
+      "display_name": "List Timesheets",
+      "description": "Retrieves a list of all timesheet entries in the account, including details such as date, duration, job, task, and staff member. This endpoint is commonly used for reporting, syncing with payroll or HR systems, and exporting time data. Supports filtering by date range, staff, and job, with pagination for large datasets. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "job_id": {
+            "type": "string",
+            "description": "Filter timesheets by job. Only the timesheets of the job are returned. Must be a valid job UUID.",
+            "format": "uuid"
+          },
+          "job_task_id": {
+            "type": "string",
+            "description": "Filter timesheets by job task. Only the timesheets of the job task are returned. Must be a valid job task UUID.",
+            "format": "uuid"
+          },
+          "staff_id": {
+            "type": "string",
+            "description": "Filter timesheets by staff. Only the timesheets of the staff are returned. Must be a valid staff UUID.",
+            "format": "uuid"
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "The date from which the results are updated, only the results updated after the date are returned, in a format of YYYY-MM-DD"
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: custom-fields, wip. wip parameter is only available to pro and advanced users."
+          },
+          "created_from": {
+            "type": "string",
+            "description": "Filters results by creation date starting from the specified date. Format: YYYY-MM-DD."
+          },
+          "created_to": {
+            "type": "string",
+            "description": "Filters results by creation date up to the specified date. Format: YYYY-MM-DD."
+          },
+          "date_from": {
+            "type": "string",
+            "description": "Filters results by timesheet date starting from the specified date. Format: YYYY-MM-DD."
+          },
+          "date_to": {
+            "type": "string",
+            "description": "Filters results by timesheet date up to the specified date. Format: YYYY-MM-DD."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "invoice_id": {
+            "type": "string",
+            "description": "Filter timeshets by invoice. Only the timesheets of the invoice are returned. When pass 'null', it filters the timesheets without invoice. When pass a valid invoice uuid, it filters the timesheets with the invoice."
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "timesheets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "timesheets",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "get_timesheet": {
+      "display_name": "Get Timesheet",
+      "description": "Returns a single timesheet entry by its unique identifier, including full detail of the job, task, staff member, hours logged, and notes. Typically used when viewing or updating a specific time record, or validating data as part of a sync or audit process.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "timesheet_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: custom-fields, wip. wip parameter is only available to pro and advanced users."
+          }
+        },
+        "required": [
+          "account_id",
+          "timesheet_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "timesheet": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "timesheet"
+        ]
+      }
+    },
+    "create_timesheet": {
+      "display_name": "Create Timesheet",
+      "description": "Creates a new timesheet entry in the system for a specified staff member, job, and task. Includes details such as date, hours worked, and optional notes. Useful for logging new work hours via integrations, bulk time imports, or automated time tracking workflows.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "job_task_id": {
+            "type": "string",
+            "description": "The unique identifier of the job task associated with the timesheet. It must be a valid job task in the account.",
+            "format": "uuid"
+          },
+          "staff_id": {
+            "type": "string",
+            "description": "The unique identifier of the job task associated with the timesheet. It must be an active staff in the account.",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "description": "The date of the timesheet to be logged. Format: YYYY-MM-DD."
+          },
+          "minutes": {
+            "type": "integer",
+            "description": "The total number of minutes of the time duration to be logged. It is mandatory if the timesheet entry mode is Time Duration in the organization settings.",
+            "minimum": 1
+          },
+          "start_time": {
+            "type": "string",
+            "description": "The start time of the time to be logged. It is mandatory if the timesheet entry mode is Start/Finish in the organization settings. Format: HH:MM"
+          },
+          "end_time": {
+            "type": "string",
+            "description": "The end time of the time to be logged. It is mandatory if the timesheet entry mode is Start/Finish in the organization settings. Format: HH:MM"
+          },
+          "note": {
+            "type": "string",
+            "description": "The note of the timesheet."
+          },
+          "billable": {
+            "type": "boolean",
+            "description": "Indicate whether the timesheet is billable or not. Possible value: True, False."
+          },
+          "custom_fields": {
+            "type": "array",
+            "description": "The custom fields of the timesheets. Mandatory custom fields must be included in the body.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "description": "The unique identifier of the custom field. The uuid can be retrieved from GET /custom-fields endpoint.",
+                  "format": "uuid"
+                },
+                "value": {
+                  "type": "string",
+                  "description": "The value of the custom field. The data format must be aligned with the custom field data type defined. It is mandatory when the custom field is mandatory."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "account_id",
+          "job_task_id",
+          "staff_id",
+          "date"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "timesheet": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "timesheet"
+        ]
+      }
+    },
+    "list_quotes": {
+      "display_name": "List Quotes",
+      "description": "Returns a list of all quotes in the system, including summary fields such as quote number, client, status, and total amount. This endpoint is useful for building sales dashboards, filtering quotes by status (e.g., draft, sent, accepted), or analyzing quote conversion rates. Supports filtering and pagination for managing large volumes of quotes. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "Filter quotes by client. Only the quotes of the client are returned. Must be a valid client UUID."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "deleted_since": {
+            "type": "string",
+            "description": "Filters results by deleted date from the specified date. Format: YYYY-MM-DD. It will only return limited information including UUID, number, name, deletedAt."
+          },
+          "created_from": {
+            "type": "string",
+            "description": "Filters results by creation date starting from the specified date. Format: YYYY-MM-DD."
+          },
+          "created_to": {
+            "type": "string",
+            "description": "Filters results by creation date up to the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: draft, issued, accepted, declined, revised"
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: phases, line-items, custom-fields, notes, documents"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "quotes",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "get_quote": {
+      "display_name": "Get Quote",
+      "description": "Retrieves detailed information for a specific quote, including client details, line items, estimated costs, and total value. Commonly used to view or sync a single quote with external systems, generate a proposal document, or initiate a job based on an accepted estimate.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "quote_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: phases, line-items, custom-fields, notes, documents"
+          }
+        },
+        "required": [
+          "account_id",
+          "quote_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "quote"
+        ]
+      }
+    },
+    "list_invoices": {
+      "display_name": "List Invoices",
+      "description": "Retrieves a list of invoices across the account, including summary details such as invoice number, date, client, total amount, and status. Commonly used to build financial dashboards, export billing data, or monitor outstanding payments. Supports filtering by date range, client, status, and includes pagination for large datasets. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "Filter invoices by client. Only the invoices of the client are returned. Must be a valid client UUID."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: draft, approved, cancelled"
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: jobs, details, notes, payments\nNote: Jobs are included by default if details is included."
+          },
+          "created_from": {
+            "type": "string",
+            "description": "Filters results by creation date starting from the specified date. Format: YYYY-MM-DD."
+          },
+          "created_to": {
+            "type": "string",
+            "description": "Filters results by creation date up to the specified date. Format: YYYY-MM-DD."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "invoices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "invoices",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "get_invoice": {
+      "display_name": "Get Invoice",
+      "description": "Returns detailed information for a specific invoice, including client details, job reference, line items, totals, tax amounts, and payment status. Typically used when syncing a single invoice with an external accounting system, validating invoice data, or retrieving a record for display in a custom interface.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "invoice_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "WorkflowMAX record UUID."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: jobs, details, notes, payments\nNote: Jobs are included by default if details is included."
+          }
+        },
+        "required": [
+          "account_id",
+          "invoice_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "invoice": {
+            "type": "object",
+            "description": "WorkflowMAX record, including requested related resources."
+          }
+        },
+        "required": [
+          "invoice"
+        ]
+      }
+    },
+    "list_purchase_orders": {
+      "display_name": "List Purchase Orders",
+      "description": "Returns a list of all purchase orders across the account, including summary data such as PO number, supplier, status, and total cost. This endpoint is useful for reporting, auditing open or received orders, or managing procurement pipelines. Supports filtering and pagination for efficient access to large datasets. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "job_id": {
+            "type": "string",
+            "description": "Filter purchase orders by job. Only the purchase orders of the job are returned. Must be a valid job UUID or job number."
+          },
+          "supplier": {
+            "type": "string",
+            "description": "Filter purchase orders by supplier. Only the purchase orders of the supplier are returned. Must be a valid supplier UUID."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "created_from": {
+            "type": "string",
+            "description": "Filters results by creation date starting from the specified date. Format: YYYY-MM-DD."
+          },
+          "created_to": {
+            "type": "string",
+            "description": "Filters results by creation date up to the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter the response. Available options: draft, issued, cancelled"
+          },
+          "stock_receipt_status": {
+            "type": "string",
+            "description": "A comma-separated list of stock receipt statuses that can be used to filter the response. Available options: awaiting, partial, full."
+          },
+          "billing_status": {
+            "type": "string",
+            "description": "A comma-separated list of billing statuses that can be used to filter the response. Available options: awaiting, partial, full."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: costs, notes, documents, stock-receipts, bills"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The direction in which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          },
+          "deleted_since": {
+            "type": "string",
+            "description": "Filter results by deleted date from the specific date. Format: YYYY-MM-DD. It will only return limited information including UUID, purchaseOrderNumber, deletedAt."
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "purchase_orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "purchase_orders",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    },
+    "list_suppliers": {
+      "display_name": "List Suppliers",
+      "description": "Returns a list of all suppliers in the account, including summary details such as name and contact information. Useful for generating vendor directories, integrating procurement data, or managing supplier lists. Supports pagination for handling large datasets. Returns one page; pass next_page as page to continue.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+          },
+          "name": {
+            "type": "string",
+            "description": "Filter suppliers by name. Only the suppliers contains the name are returned."
+          },
+          "updated_since": {
+            "type": "string",
+            "description": "Filters results by last updated date from the specified date. Format: YYYY-MM-DD."
+          },
+          "status": {
+            "type": "string",
+            "description": "A comma-separated list of statuses that can be used to filter response. Available options: active, archived, deleted."
+          },
+          "includes": {
+            "type": "string",
+            "description": "A comma-separated list of related resources to include in the response.  Available options: addresses, contacts, contact-details, custom-fields, notes, documents, costs."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100,
+            "description": "Number of records per page, from 1 to 1000."
+          },
+          "sort": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "created",
+              "updated"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "description": "The field by which results are sorted.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "WorkflowMAX record, including requested related resources."
+            }
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Provider total, if supplied."
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Next page to request, or null when complete. Without a provider total, a full page may require one final empty request."
+          }
+        },
+        "required": [
+          "suppliers",
+          "total",
+          "page",
+          "page_size",
+          "next_page"
+        ]
+      }
+    }
+  }
+}
