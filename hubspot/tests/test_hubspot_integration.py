@@ -1699,3 +1699,33 @@ class TestLeadCleanup:
                     await live_context.fetch(f"{base_url}/leads/{lead_id}", method="DELETE")
             finally:
                 await live_context.fetch(f"{base_url}/contacts/{contact_id}", method="DELETE")
+
+
+class TestFundraisingCustomObjectReads:
+    """Run against an explicitly selected test object; never infer a customer object."""
+
+    async def test_custom_object_metadata(self, live_context):
+        object_type = os.environ.get("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE", "")
+        if not object_type:
+            pytest.skip("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE not set")
+        result = await hubspot.execute_action(
+            "get_object_properties", {"object_type": object_type, "include_details": True}, live_context
+        )
+        assert result.type == ResultType.ACTION
+        properties = result.result.data["properties"]
+        assert properties, "The test object must have properties"
+        raw = {prop["name"]: prop for prop in live_context.api_responses[-1]["results"]}
+        for prop in properties:
+            for key in ("modificationMetadata", "calculated", "hasUniqueValue"):
+                if key in raw[prop["name"]]:
+                    assert prop[key] == raw[prop["name"]][key]
+
+    async def test_custom_object_search(self, live_context):
+        object_type = os.environ.get("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE", "")
+        if not object_type:
+            pytest.skip("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE not set")
+        result = await hubspot.execute_action(
+            "search_crm_objects", {"object_type": object_type, "limit": 1}, live_context
+        )
+        assert result.type == ResultType.ACTION
+        assert len(result.result.data["results"]) <= 1
