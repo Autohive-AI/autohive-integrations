@@ -60,5 +60,20 @@ async def test_vehicle_in_free_test_environment(live_context, env_credentials, o
     assert result.type == ResultType.ACTION
     assert result.result.data["environment"] == "test"
     assert isinstance(result.result.data["vehicle_data"]["idh"]["vehicle"], dict)
+    assert result.result.data["vehicle_data"]["idh"]["vehicle"].get("make")
     if options.get("include_ppsr"):
         assert "ppsr" in result.result.data["vehicle_data"]
+
+
+async def test_lookup_by_vin(live_context, env_credentials):
+    plate = env_credentials("CARJAM_TEST_PLATE")
+    if not plate:
+        pytest.skip("CARJAM_TEST_PLATE not set; choose a plate from CarJam's test plates page")
+    first = await carjam.execute_action("get_vehicle", {"plate": plate}, live_context)
+    assert first.type == ResultType.ACTION
+    vin = first.result.data["vehicle_data"]["idh"]["vehicle"].get("vin")
+    if not vin:
+        pytest.skip("The selected CarJam test vehicle has no VIN")
+    result = await carjam.execute_action("get_vehicle", {"plate": vin.lower()}, live_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data["vehicle_data"]["idh"]["vehicle"]["vin"] == vin

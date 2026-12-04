@@ -80,6 +80,7 @@ Sections can be absent, empty, objects or arrays as returned by CarJam.
 Dates retain CarJam's UNIX timestamps and coded values retain their provider meaning.
 An unknown, possible or probable money-owing match is not a clear result.
 Current-owner and ownership-history requests are disabled; owner sections are excluded from results.
+Optional product sections are returned only when the caller requested that product.
 
 ## Get Service Status (Not Paid)
 
@@ -117,6 +118,22 @@ requires prior written CarJam consent. Personal Motor Vehicle Register informati
 This integration creates no local vehicle-data cache or log, but it cannot control Autohive platform retention.
 Before production release, confirm that platform data handling meets the terms or obtain the required written consent.
 A user-provided API key does not remove these restrictions.
+
+### Known SDK privacy defects
+
+Released SDK 2.1.0 can print HTTP error response bodies and exception details to stdout,
+and can log request URLs and JSON parsing errors before the integration receives the failure.
+Those values can contain vehicle identifiers, personal information or echoed credentials.
+Its validation errors can also return invalid credential and input values in the validation message.
+Safe handler error messages do not remove data already emitted by the SDK.
+These are unresolved SDK defects; this integration must not be described as safe from all error-log disclosure.
+Resolve them in the SDK and platform logging before production use with sensitive data.
+The integration does not patch global stdout, logging or SDK internals to hide these defects.
+
+`tests/test_carjam_sdk_privacy_unit.py` runs the real SDK paths with synthetic private markers.
+Its five strict expected failures identify the known leaks. They are not passing privacy checks.
+Only the specific privacy-leak exception is expected: setup, transport or result-contract regressions still fail.
+If the SDK stops leaking, the strict unexpected pass fails the suite until the marker is reviewed and removed.
 
 ## Development and tests
 
