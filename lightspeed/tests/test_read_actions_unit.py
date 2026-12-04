@@ -258,6 +258,8 @@ async def test_sales_filters_utc_and_repeated_arrays(lightspeed_context):
     assert params["date_from"] == ["2026-12-02T20:00:00Z"]
     assert params["date_to"] == ["2026-12-03T04:00:00Z"]
     assert params["timezone"] == ["Pacific/Auckland"]
+    assert params["time_from"] == ["09:00"]
+    assert params["time_to"] == ["17:00"]
     assert params["state"] == ["closed", "open"]
     assert params["product_id"] == [RECORD_ID, OTHER_ID]
     assert params["invoice_number"] == ["INV + & 1"]
