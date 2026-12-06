@@ -1,7 +1,7 @@
 {
   "name": "WorkflowMAX",
   "display_name": "WorkflowMAX",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Manage WorkflowMAX clients, jobs, job notes and timesheets, and retrieve staff, tasks, quotes, invoices, suppliers and purchase orders using API v2.",
   "entry_point": "workflow_max.py",
   "supports_connected_account": false,
@@ -27,12 +27,10 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -57,7 +55,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "updated_since": {
             "type": "string",
@@ -101,9 +99,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -155,7 +151,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "name": {
             "type": "string",
@@ -203,9 +199,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -257,7 +251,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "status": {
             "type": "string",
@@ -297,9 +291,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -351,7 +343,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "name": {
             "type": "string",
@@ -399,9 +391,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -453,7 +443,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "client_id": {
             "type": "string",
@@ -466,7 +456,6 @@
           }
         },
         "required": [
-          "account_id",
           "client_id"
         ],
         "additionalProperties": false
@@ -493,7 +482,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "name": {
             "type": "string",
@@ -563,7 +552,6 @@
           }
         },
         "required": [
-          "account_id",
           "name"
         ],
         "additionalProperties": false
@@ -590,7 +578,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "client_id": {
             "type": "string",
@@ -664,7 +652,6 @@
           }
         },
         "required": [
-          "account_id",
           "client_id"
         ],
         "additionalProperties": false
@@ -691,7 +678,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "client_id": {
             "type": "string",
@@ -757,9 +744,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -811,7 +796,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "job_id": {
             "type": "string",
@@ -824,7 +809,6 @@
           }
         },
         "required": [
-          "account_id",
           "job_id"
         ],
         "additionalProperties": false
@@ -851,7 +835,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "client_id": {
             "type": "string",
@@ -951,7 +935,6 @@
           }
         },
         "required": [
-          "account_id",
           "client_id",
           "job_name",
           "status_id",
@@ -983,7 +966,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "job_id": {
             "type": "string",
@@ -1069,7 +1052,6 @@
           }
         },
         "required": [
-          "account_id",
           "job_id"
         ],
         "additionalProperties": false
@@ -1096,7 +1078,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "updated_since": {
             "type": "string",
@@ -1144,9 +1126,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -1198,7 +1178,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "job_id": {
             "type": "string",
@@ -1227,7 +1207,6 @@
           }
         },
         "required": [
-          "account_id",
           "job_id",
           "title",
           "note"
@@ -1256,7 +1235,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "job_id": {
             "type": "string",
@@ -1331,9 +1310,7 @@
             "description": "Filter timeshets by invoice. Only the timesheets of the invoice are returned. When pass 'null', it filters the timesheets without invoice. When pass a valid invoice uuid, it filters the timesheets with the invoice."
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -1385,7 +1362,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "timesheet_id": {
             "type": "string",
@@ -1398,7 +1375,6 @@
           }
         },
         "required": [
-          "account_id",
           "timesheet_id"
         ],
         "additionalProperties": false
@@ -1425,7 +1401,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "job_task_id": {
             "type": "string",
@@ -1482,7 +1458,6 @@
           }
         },
         "required": [
-          "account_id",
           "job_task_id",
           "staff_id",
           "date"
@@ -1511,7 +1486,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "client_id": {
             "type": "string",
@@ -1571,9 +1546,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -1625,7 +1598,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "quote_id": {
             "type": "string",
@@ -1638,7 +1611,6 @@
           }
         },
         "required": [
-          "account_id",
           "quote_id"
         ],
         "additionalProperties": false
@@ -1665,7 +1637,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "client_id": {
             "type": "string",
@@ -1721,9 +1693,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -1775,7 +1745,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "invoice_id": {
             "type": "string",
@@ -1788,7 +1758,6 @@
           }
         },
         "required": [
-          "account_id",
           "invoice_id"
         ],
         "additionalProperties": false
@@ -1815,7 +1784,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "job_id": {
             "type": "string",
@@ -1887,9 +1856,7 @@
             "description": "Filter results by deleted date from the specific date. Format: YYYY-MM-DD. It will only return limited information including UUID, purchaseOrderNumber, deletedAt."
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {
@@ -1941,7 +1908,7 @@
           "account_id": {
             "type": "string",
             "format": "uuid",
-            "description": "WorkflowMAX organisation UUID. Use the organisation associated with the connected OAuth account."
+            "description": "Optional WorkflowMAX organisation UUID override. Automatically inferred from the connected OAuth account when omitted. Required only to select among multiple organisations or when the token has no usable organisation ID."
           },
           "name": {
             "type": "string",
@@ -1989,9 +1956,7 @@
             ]
           }
         },
-        "required": [
-          "account_id"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "output_schema": {

@@ -1,5 +1,6 @@
 """Request contracts and failures exercised through the released SDK."""
 
+import base64
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -126,7 +127,7 @@ async def test_malformed_response(raw, mock_context):
     assert result.type == ResultType.ACTION_ERROR
 
 
-@pytest.mark.parametrize("inputs", [{}, {"page": 0}, {"page_size": 1001}, {"unexpected": True}])
+@pytest.mark.parametrize("inputs", [{"page": 0}, {"page_size": 1001}, {"unexpected": True}])
 async def test_invalid_inputs_do_not_call_api(inputs, mock_context):
     if inputs:
         inputs = {"account_id": ACCOUNT_ID, **inputs}
@@ -222,3 +223,61 @@ async def test_start_finish_timesheet(mock_context):
     )
     assert result.type == ResultType.ACTION
     assert mock_context.fetch.call_args.kwargs["json"]["billable"] is False
+
+
+def oauth_token(payload):
+    encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+    return f"eyJhbGciOiJub25lIn0.{encoded}."
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case["action"])
+async def test_all_actions_infer_organisation_from_oauth(case, mock_context):
+    mock_context.auth["credentials"]["access_token"] = oauth_token({"org_ids": [ACCOUNT_ID]})
+    inputs = {key: value for key, value in case["inputs"].items() if key != "account_id"}
+    record = {"uuid": ACCOUNT_ID}
+    raw = {"data": [record], "total": 1} if case["is_list"] else record
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data=raw)
+    result = await workflowmax.execute_action(case["action"], inputs, mock_context)
+    assert result.type == ResultType.ACTION, result
+    assert mock_context.fetch.call_args.kwargs["headers"]["account-id"] == ACCOUNT_ID
+    assert mock_context.fetch.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"org_ids": []},
+        {"org_ids": "wrong-shape"},
+        {"org_ids": [123]},
+        {"org_ids": ["invalid-uuid"]},
+        {"org_ids": [ACCOUNT_ID, "invalid-uuid"]},
+        {"org_ids": [ACCOUNT_ID, "00000000-0000-4000-8000-000000000999"]},
+        [],
+        None,
+    ],
+)
+async def test_invalid_or_ambiguous_oauth_organisation_does_not_fetch(payload, mock_context):
+    mock_context.auth["credentials"]["access_token"] = oauth_token(payload)
+    result = await workflowmax.execute_action("get_me", {}, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    mock_context.fetch.assert_not_called()
+    assert mock_context.auth["credentials"]["access_token"] not in str(result)
+
+
+@pytest.mark.parametrize("token", [None, "opaque-token", "a.!!!.b", "a._w.b"])
+async def test_unreadable_oauth_token_does_not_fetch(token, mock_context):
+    mock_context.auth["credentials"]["access_token"] = token
+    result = await workflowmax.execute_action("get_me", {}, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    mock_context.fetch.assert_not_called()
+
+
+async def test_explicit_organisation_overrides_token(mock_context):
+    mock_context.auth["credentials"]["access_token"] = oauth_token(
+        {"org_ids": ["00000000-0000-4000-8000-000000000999"]}
+    )
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={})
+    result = await workflowmax.execute_action("get_me", {"account_id": ACCOUNT_ID}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.call_args.kwargs["headers"]["account-id"] == ACCOUNT_ID

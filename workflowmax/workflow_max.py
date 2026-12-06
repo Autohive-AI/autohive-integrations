@@ -1,9 +1,13 @@
 """WorkflowMAX API v2 actions for client, job and time tracking workflows."""
 
+import base64
+import binascii
+import json
 from pathlib import Path
 from datetime import date, time
 from typing import Any
 from urllib.parse import quote
+from uuid import UUID
 
 import aiohttp
 from autohive_integrations_sdk import (
@@ -20,9 +24,34 @@ workflow_max = Integration.load(Path(__file__).with_name("config.json"))
 BASE_URL = "https://api.workflowmax.com/v2"
 
 
+def resolve_account_id(context: ExecutionContext, account_id: str | None) -> str:
+    """Choose request context only; decoding a stored OAuth token is not authentication."""
+    if account_id is not None:
+        return str(UUID(account_id))
+    token = context.auth.get("credentials", {}).get("access_token")
+    guidance = "Reconnect WorkflowMAX or supply account_id explicitly."
+    if not isinstance(token, str) or len(token.split(".")) != 3:
+        raise ValueError(f"Cannot determine the WorkflowMAX organisation from OAuth. {guidance}")
+    try:
+        encoded = token.split(".")[1]
+        payload = json.loads(base64.b64decode(encoded + "=" * (-len(encoded) % 4), altchars=b"-_", validate=True))
+        organizations = payload.get("org_ids") if isinstance(payload, dict) else None
+        if not isinstance(organizations, list) or not organizations:
+            raise ValueError
+        # Validate every entry before considering the token unambiguous.
+        ids = {str(UUID(value)) for value in organizations if isinstance(value, str)}
+        if len(ids) == 0 or any(not isinstance(value, str) for value in organizations):
+            raise ValueError
+    except (ValueError, TypeError, binascii.Error):
+        raise ValueError(f"Cannot determine the WorkflowMAX organisation from OAuth. {guidance}") from None
+    if len(ids) != 1:
+        raise ValueError("This OAuth connection includes multiple organisations. Supply account_id to choose one.")
+    return ids.pop()
+
+
 async def request(
     context: ExecutionContext,
-    account_id: str,
+    account_id: str | None,
     path: str,
     method: str = "GET",
     params: dict[str, Any] | None = None,
@@ -30,6 +59,7 @@ async def request(
 ) -> Any:
     """Use platform OAuth; never replay writes or expose provider error bodies."""
     # API v2 endpoint contracts specify account-id; the general help article uses account_id.
+    account_id = resolve_account_id(context, account_id)
     kwargs: dict[str, Any] = {
         "method": method,
         "headers": {"account-id": account_id, "Accept": "application/json"},
@@ -112,7 +142,7 @@ def validate_payload(result_key: str, payload: dict[str, Any]) -> None:
 
 async def execute_request(
     context: ExecutionContext,
-    account_id: str,
+    account_id: str | None,
     path: str,
     result_key: str,
     method: str = "GET",
@@ -176,7 +206,7 @@ class GetMeAction(ActionHandler):
         path = "me"
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "profile",
             method="GET",
@@ -200,7 +230,7 @@ class ListStaffAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "staff",
             method="GET",
@@ -228,7 +258,7 @@ class ListTasksAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "tasks",
             method="GET",
@@ -254,7 +284,7 @@ class ListJobCategoriesAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "categories",
             method="GET",
@@ -282,7 +312,7 @@ class ListClientsAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "clients",
             method="GET",
@@ -306,7 +336,7 @@ class GetClientAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "client",
             method="GET",
@@ -336,7 +366,7 @@ class CreateClientAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "client",
             method="POST",
@@ -369,7 +399,7 @@ class UpdateClientAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "client",
             method="PUT",
@@ -399,7 +429,7 @@ class ListJobsAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "jobs",
             method="GET",
@@ -423,7 +453,7 @@ class GetJobAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "job",
             method="GET",
@@ -458,7 +488,7 @@ class CreateJobAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "job",
             method="POST",
@@ -495,7 +525,7 @@ class UpdateJobAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "job",
             method="PUT",
@@ -521,7 +551,7 @@ class ListJobNotesAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "notes",
             method="GET",
@@ -549,7 +579,7 @@ class AddJobNoteAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "note",
             method="POST",
@@ -581,7 +611,7 @@ class ListTimesheetsAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "timesheets",
             method="GET",
@@ -605,7 +635,7 @@ class GetTimesheetAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "timesheet",
             method="GET",
@@ -632,7 +662,7 @@ class CreateTimesheetAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "timesheet",
             method="POST",
@@ -661,7 +691,7 @@ class ListQuotesAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "quotes",
             method="GET",
@@ -685,7 +715,7 @@ class GetQuoteAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "quote",
             method="GET",
@@ -713,7 +743,7 @@ class ListInvoicesAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "invoices",
             method="GET",
@@ -737,7 +767,7 @@ class GetInvoiceAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "invoice",
             method="GET",
@@ -769,7 +799,7 @@ class ListPurchaseOrdersAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "purchase_orders",
             method="GET",
@@ -797,7 +827,7 @@ class ListSuppliersAction(ActionHandler):
         }
         return await execute_request(
             context,
-            inputs["account_id"],
+            inputs.get("account_id"),
             path,
             "suppliers",
             method="GET",
