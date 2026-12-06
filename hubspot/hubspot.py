@@ -4855,7 +4855,8 @@ class CreateCrmObjectHandler(ActionHandler):
         properties = {name: _property_value(value) for name, value in inputs["properties"].items()}
         try:
             # A timed-out create may have succeeded. Never automatically resend it.
-            response = await context.fetch(
+            response = await fetch_with_rate_limit_retries(
+                context,
                 f"{OBJECTS_API_URL}/{object_type}",
                 method="POST",
                 json={"properties": properties},
@@ -4879,7 +4880,8 @@ class UpdateCrmObjectHandler(ActionHandler):
         record_id = inputs["record_id"]
         properties = {name: _property_value(value) for name, value in inputs["properties"].items()}
         try:
-            response = await context.fetch(
+            response = await fetch_with_rate_limit_retries(
+                context,
                 f"{OBJECTS_API_URL}/{object_type}/{record_id}",
                 method="PATCH",
                 json={"properties": properties},

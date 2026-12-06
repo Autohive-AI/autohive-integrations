@@ -1,9 +1,9 @@
 """Record writes and property metadata needed by fundraising webhook workflows."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import create_autospec
 
 import pytest
-from autohive_integrations_sdk import FetchResponse, HTTPError
+from autohive_integrations_sdk import ExecutionContext, FetchResponse, HTTPError
 from autohive_integrations_sdk.integration import ResultType
 
 from hubspot.hubspot import OBJECTS_API_URL, PROPERTIES_API_URL, hubspot
@@ -13,7 +13,8 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def ctx(mock_context):
-    mock_context.fetch = AsyncMock()
+    mock_context.fetch = create_autospec(ExecutionContext, instance=True).fetch
+    mock_context.config = {"max_retries": 3}
     return mock_context
 
 
@@ -40,7 +41,7 @@ async def test_create_custom_properties_through_sdk(ctx, object_type):
     assert call.args[0] == f"{OBJECTS_API_URL}/{object_type}"
     assert call.kwargs["method"] == "POST"
     assert call.kwargs["json"]["properties"] == {**properties, "amount": "125.5"}
-    assert call.kwargs["resend_on_connection_error"] is False
+    assert call.kwargs["retry_count"] == ctx.config["max_retries"]
 
 
 async def test_update_retains_append_checkbox_syntax(ctx):
@@ -54,7 +55,7 @@ async def test_update_retains_append_checkbox_syntax(ctx):
     assert ctx.fetch.call_args.args[0] == f"{OBJECTS_API_URL}/contacts/42"
     assert ctx.fetch.call_args.kwargs["method"] == "PATCH"
     assert ctx.fetch.call_args.kwargs["json"] == {"properties": {"contact_type": ";Donor"}}
-    assert ctx.fetch.call_args.kwargs["resend_on_connection_error"] is False
+    assert ctx.fetch.call_args.kwargs["retry_count"] == ctx.config["max_retries"]
 
 
 @pytest.mark.parametrize("action,extra", [("create_crm_object", {}), ("update_crm_object", {"record_id": "42"})])
@@ -133,9 +134,9 @@ async def test_upsert_rejects_conflicting_identifier_before_writing(ctx):
 @pytest.mark.parametrize(
     "response",
     [
-        {"status": "PENDING"},
-        {"status": "PROCESSING"},
-        {"status": "CANCELED"},
+        {"status": "PENDING", "results": [{"id": "42", "properties": {}}]},
+        {"status": "PROCESSING", "results": [{"id": "42", "properties": {}}]},
+        {"status": "CANCELED", "results": [{"id": "42", "properties": {}}]},
         {"status": "COMPLETE", "results": []},
         {"status": "COMPLETE", "results": [{"id": "42"}], "numErrors": 1},
         {"status": "COMPLETE", "results": [{"id": "42"}], "errors": [{"message": "Invalid amount"}]},
