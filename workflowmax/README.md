@@ -65,7 +65,7 @@ All actions accept an optional `account_id` override for backward compatibility.
 
 ### Action inputs
 
-Fields below are additional to required `account_id`. An asterisk marks required fields. See `config.json` for descriptions and nested schemas.
+Fields below are additional to optional `account_id`, which overrides automatic OAuth organisation selection and is needed only when that selection is unavailable or ambiguous. An asterisk marks required fields. See `config.json` for descriptions and nested schemas.
 
 | Action | Inputs |
 |---|---|
@@ -94,7 +94,7 @@ Fields below are additional to required `account_id`. An asterisk marks required
 | `list_suppliers` | `name`, `updated_since`, `status`, `includes`, `page`, `page_size`, `sort`, `order` |
 
 
-Create client requires a company/client name; individual-only and complex billing setup are outside this first release. Job creation requires client UUID, job name, status UUID, start and due dates, and priority. Update Job changes metadata, schedule, status, category, managers and custom fields; staff reassignment is outside this action. Updates send only supplied fields; zero and false are preserved. Omitted fields are unchanged; explicit null clearing is not supported. Client manager keys differ between create (`clientManagerUuid`) and update (`clientManagerUUID`) in the published v2 contracts.
+Create client requires a company/client name; individual-only and complex billing setup are outside this first release. Job creation requires client UUID, job name, status UUID, start and due dates, and priority. Update Job changes metadata, schedule, status, category, managers and custom fields; staff reassignment is outside this action. Updates send only supplied fields; zero and false are preserved. Explicit null clearing is not supported. The provider warns that PUT Client may replace existing data; preservation of omitted client fields must be established by the disposable-record live test before release. Do not assume preservation from a successful HTTP response alone. Client manager keys differ between create (`clientManagerUuid`) and update (`clientManagerUUID`) in the published v2 contracts.
 
 Timesheets require the **job-task UUID**, not the catalogue task UUID. Supply either positive `minutes` or both `start_time` and `end_time`. The selected timing fields must match the organisation's timesheet entry mode: duration uses `minutes`, Start/Finish uses `start_time` and `end_time`. Dates use `YYYY-MM-DD`; times use `HH:MM`. Job identifiers may be UUIDs or job numbers. Other IDs are provider UUIDs. `includes` and status filters accept the endpoint-specific comma-separated values described in the config.
 
@@ -116,9 +116,11 @@ python -m pytest workflowmax/tests/test_workflowmax_unit.py -m unit
 python -m pytest workflowmax/tests/test_workflowmax_integration.py -m "integration and not destructive"
 ```
 
-Live tests use the actual SDK HTTP implementation, make six read-only requests with page size 1, and skip without `WORKFLOWMAX_ACCESS_TOKEN` and `WORKFLOWMAX_ACCOUNT_ID`. `tests/teamcity.env` supplies the dedicated Advanced trial organisation ID; the runner obtains the access token from the production CI account's `WorkflowMax` OAuth connection. That connection must authorise the same organisation. No tokens or app secrets belong in the environment mapping. No live write test is enabled. Test create/update actions manually against dedicated disposable records before release. Verify consent, callback routing, persisted connection and a real token refresh separately in Autohive once its provider is configured.
+Live tests use the actual SDK HTTP implementation and derive the organisation UUID from `WORKFLOWMAX_ACCESS_TOKEN`; no real organisation identifier is stored in `tests/teamcity.env`. The runner obtains the token from the production CI account's `WorkflowMax` connection. Local `WORKFLOWMAX_ACCOUNT_ID` remains an optional override for manual action calls, not a live-test requirement. Read tests check every list action's first page, bounds and pagination metadata, plus get-by-ID identity where records are available. Empty organisations cause the relevant get-by-ID cases to skip explicitly.
 
-For local validation without a PR base, history-aware README/version checks skip; inspect warnings and actual test counts. Get Me was verified in beta against the Advanced trial without an explicit account_id. The shared Essentials organisation returned an API-plan restriction. Automated live tests additionally require a usable production CI connection and the organisation setting above; a manual beta connection does not supply CI credentials. Other actions and deployed refresh still need end-to-end verification.
+Disposable client write tests are marked `destructive` and excluded from normal CI live runs. Run them only against a dedicated disposable organisation after setting `WORKFLOWMAX_RUN_DESTRUCTIVE_TESTS=1`. They create uniquely named synthetic clients, compare populated contact/billing fields before and after a one-field update, and never alter existing clients. Client deletion is not an exposed integration action, so successful created records remain clearly named for manual cleanup; creation failures are never retried automatically. The dedicated raw API fixture seeds billing fields the integration does not expose. No invoice/payment operations are involved.
+
+Get Me was verified in beta against the Advanced trial without an explicit account_id. The shared Essentials organisation returned an API-plan restriction. Automated tests need a usable production CI connection; a manual beta connection does not supply CI credentials. Refresh and other write lifecycles still need separate verification.
 
 ## References
 
