@@ -49,3 +49,44 @@ async def test_owned_listing(live_context, env_credentials):
     result = await trademe.execute_action("get_selling_listing", {"listing_id": int(listing_id)}, live_context)
     assert result.type == ResultType.ACTION
     assert "Title" in result.result.data["listing"]
+
+
+@pytest.mark.parametrize("action", ["search_residential_properties", "search_rental_properties"])
+async def test_property_search(action, live_context):
+    result = await trademe.execute_action(action, {"page": 1, "rows": 2}, live_context)
+    assert result.type == ResultType.ACTION
+    assert isinstance(result.result.data["items"], list)
+    assert result.result.data["page"] == 1
+    assert result.result.data["total_count"] >= 0
+    assert isinstance(result.result.data["total_count_truncated"], bool)
+
+
+@pytest.mark.parametrize("action", ["search_residential_properties", "search_rental_properties"])
+async def test_property_seller_filter(action, live_context, env_credentials):
+    member_id = env_credentials("TRADEME_TEST_PROPERTY_MEMBER_ID")
+    if not member_id:
+        pytest.skip("Set TRADEME_TEST_PROPERTY_MEMBER_ID to a sandbox property seller's member ID.")
+    result = await trademe.execute_action(action, {"member_listing": int(member_id), "rows": 2}, live_context)
+    assert result.type == ResultType.ACTION
+    # Search results can be empty; request forwarding is also covered by unit tests.
+    assert isinstance(result.result.data["items"], list)
+
+
+async def test_property_listing(live_context, env_credentials):
+    listing_id = env_credentials("TRADEME_TEST_PROPERTY_LISTING_ID")
+    if not listing_id:
+        pytest.skip("Set TRADEME_TEST_PROPERTY_LISTING_ID to an accessible sandbox property listing ID.")
+    result = await trademe.execute_action("get_property_listing", {"listing_id": int(listing_id)}, live_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data["listing"]["ListingId"] == int(listing_id)
+    assert result.result.data["listing"]["AreaOfBusiness"] in (2, "Property")
+
+
+async def test_property_locations(live_context):
+    result = await trademe.execute_action("get_property_locations", {}, live_context)
+    assert result.type == ResultType.ACTION
+    locations = result.result.data["locations"]
+    assert isinstance(locations, list)
+    assert locations
+    assert "LocalityId" in locations[0]
+    assert "Districts" in locations[0]

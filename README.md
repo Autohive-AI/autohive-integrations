@@ -426,7 +426,7 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 [youtube](youtube): YouTube Data API v3 integration for managing videos, channels, playlists, and comments. Supports video search and retrieval, channel information, playlist management, and comment operations. Features OAuth2 authentication with YouTube scopes. Ideal for content automation, analytics, and video workflow management.
 ### Trade Me for Sellers
 
-[trademe](trademe): Read account details and seller listings with Trade Me OAuth 1.0a custom authentication. Includes five actions for profile details, active listings, sold items, unsold items, and seller listing details. Defaults to the sandbox. Includes local sandbox authorization and read-only live tests.
+[trademe](trademe): Read account details, seller listings, and residential property sale and rental listings with Trade Me OAuth 1.0a custom authentication. Includes nine actions, with property searches, an optional seller member filter, property details, and location lookups. Defaults to the sandbox. Includes local sandbox authorization and read-only live tests.
 
 ### Toggl Track
 

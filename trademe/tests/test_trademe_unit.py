@@ -244,3 +244,198 @@ async def test_token_error_does_not_expose_response():
     session.post.return_value.__aenter__ = AsyncMock(return_value=MagicMock(status=401))
     with pytest.raises(RuntimeError, match="HTTP 401"):
         await exchange(session, "AccessToken", "private-header")
+
+
+PROPERTY_SEARCHES = [
+    ("search_residential_properties", "Residential"),
+    ("search_rental_properties", "Rental"),
+]
+PROPERTY_ACTIONS = [(name, {}) for name, _ in PROPERTY_SEARCHES] + [
+    ("get_property_listing", {"listing_id": 123}),
+    ("get_property_locations", {}),
+]
+
+
+@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
+async def test_property_search_defaults(action, resource, mock_context):
+    mock_context.fetch.return_value = response({"List": None, "TotalCount": 0, "Page": 1, "PageSize": 0})
+    result = await trademe.execute_action(action, {}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {
+        "items": [],
+        "total_count": 0,
+        "page": 1,
+        "page_size": 0,
+        "total_count_truncated": False,
+    }
+    call = mock_context.fetch.call_args
+    assert call.args[0] == f"https://api.tmsandbox.co.nz/v1/Search/Property/{resource}.json"
+    assert call.kwargs["params"] == {"page": 1, "rows": 50}
+    assert call.kwargs["method"] == "GET"
+    assert "Authorization" in call.kwargs["headers"]
+    mock_context.fetch.assert_awaited_once()
+
+
+@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
+async def test_property_search_filters_and_paging(action, resource, mock_context):
+    inputs = {
+        "member_listing": 456,
+        "region": 1,
+        "district": 2,
+        "suburb": "3,4",
+        "search_string": "sunny home",
+        "price_min": 1000,
+        "price_max": 2000,
+        "bedrooms_min": 0,
+        "bedrooms_max": 3,
+        "bathrooms_min": 1,
+        "bathrooms_max": 2,
+        "property_type": "House",
+        "sort_order": "PriceAsc",
+        "page": 2,
+        "rows": 1,
+    }
+    if resource == "Rental":
+        inputs.update(pets_ok=True, available_now=False)
+    item = {"ListingId": 123, "Title": "Sunny home", "Bedrooms": 3}
+    mock_context.fetch.return_value = response(
+        {"List": [item], "TotalCount": 500, "TotalCountTruncated": True, "Page": 2, "PageSize": 1}
+    )
+    result = await trademe.execute_action(action, inputs, mock_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {
+        "items": [item],
+        "total_count": 500,
+        "total_count_truncated": True,
+        "page": 2,
+        "page_size": 1,
+    }
+    expected = {**inputs}
+    if resource == "Rental":
+        expected.update(pets_ok="true", available_now="false")
+    assert mock_context.fetch.call_args.kwargs["params"] == expected
+    mock_context.fetch.assert_awaited_once()
+
+
+@pytest.mark.parametrize("area", [2, "Property"])
+async def test_property_listing(area, mock_context):
+    listing = {"ListingId": 123, "AreaOfBusiness": area, "Title": "Home", "OpenHomes": []}
+    mock_context.fetch.return_value = response(listing)
+    result = await trademe.execute_action("get_property_listing", {"listing_id": 123}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"listing": listing}
+    call = mock_context.fetch.call_args
+    assert call.args[0] == "https://api.tmsandbox.co.nz/v1/Listings/123.json"
+    assert call.kwargs["params"] == {"increment_view_count": "false"}
+    mock_context.fetch.assert_awaited_once()
+
+
+@pytest.mark.parametrize("area", [None, 0, 1, 3, 4, "Marketplace"])
+async def test_property_listing_rejects_other_categories(area, mock_context):
+    mock_context.fetch.return_value = response({"ListingId": 123, "AreaOfBusiness": area})
+    result = await trademe.execute_action("get_property_listing", {"listing_id": 123}, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "property listing" in result.result.message
+
+
+@pytest.mark.parametrize(
+    "inputs,expected_ids,expected_districts",
+    [
+        ({}, [1, 2], [10, 11, 20]),
+        ({"region": 1}, [1], [10, 11]),
+        ({"district": 11}, [1], [11]),
+        ({"region": 1, "district": 20}, [], []),
+        ({"region": 99}, [], []),
+    ],
+)
+async def test_property_locations(inputs, expected_ids, expected_districts, mock_context):
+    suburbs = [{"SuburbId": 100, "Name": "Test suburb", "AdjacentSuburbs": [101]}]
+    data = [
+        {
+            "LocalityId": 1,
+            "Name": "First",
+            "Districts": [{"DistrictId": 10, "Suburbs": []}, {"DistrictId": 11, "Suburbs": suburbs}],
+        },
+        {"LocalityId": 2, "Name": "Second", "Districts": [{"DistrictId": 20, "Suburbs": []}]},
+    ]
+    mock_context.fetch.return_value = response(data)
+    result = await trademe.execute_action("get_property_locations", inputs, mock_context)
+    assert result.type == ResultType.ACTION
+    locations = result.result.data["locations"]
+    assert [item["LocalityId"] for item in locations] == expected_ids
+    assert [d["DistrictId"] for r in locations for d in r["Districts"]] == expected_districts
+    if 11 in expected_districts:
+        assert locations[0]["Districts"][-1]["Suburbs"] == suburbs
+    assert len(data[0]["Districts"]) == 2
+    call = mock_context.fetch.call_args
+    assert call.args[0] == "https://api.tmsandbox.co.nz/v1/Localities.json"
+    assert call.kwargs["params"] == {}
+
+
+async def test_empty_property_locations(mock_context):
+    mock_context.fetch.return_value = response([])
+    result = await trademe.execute_action("get_property_locations", {}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"locations": []}
+
+
+@pytest.mark.parametrize("action,inputs", PROPERTY_ACTIONS)
+@pytest.mark.parametrize("status", [401, 403, 404, 429])
+async def test_property_errors(action, inputs, status, mock_context):
+    mock_context.fetch.side_effect = HTTPError(status, "private-provider-data")
+    result = await trademe.execute_action(action, inputs, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "private-provider-data" not in result.result.message
+
+
+@pytest.mark.parametrize("action,inputs", PROPERTY_ACTIONS)
+async def test_property_wrong_response_shape(action, inputs, mock_context):
+    mock_context.fetch.return_value = response({} if action == "get_property_locations" else [])
+    result = await trademe.execute_action(action, inputs, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+
+
+@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        {"member_listing": -1},
+        {"member_listing": "me"},
+        {"page": 0},
+        {"rows": 101},
+        {"suburb": "1,../2"},
+        {"region": 0},
+        {"price_min": -1},
+        {"bedrooms_min": -1},
+        {"property_type": "Boat"},
+        {"sort_order": "BestMatch"},
+        {"unknown": True},
+    ],
+)
+async def test_invalid_property_search_inputs(action, resource, inputs, mock_context):
+    result = await trademe.execute_action(action, inputs, mock_context)
+    assert result.type == ResultType.VALIDATION_ERROR
+    mock_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
+@pytest.mark.parametrize("field", ["price", "bedrooms", "bathrooms"])
+async def test_property_inverted_ranges(action, resource, field, mock_context):
+    result = await trademe.execute_action(action, {f"{field}_min": 3, f"{field}_max": 2}, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    mock_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "action,inputs",
+    [
+        ("get_property_listing", {}),
+        ("get_property_listing", {"listing_id": "../Summary"}),
+        ("get_property_listing", {"listing_id": 0}),
+        ("get_property_locations", {"district": 0}),
+    ],
+)
+async def test_invalid_property_detail_inputs(action, inputs, mock_context):
+    result = await trademe.execute_action(action, inputs, mock_context)
+    assert result.type == ResultType.VALIDATION_ERROR
+    mock_context.fetch.assert_not_awaited()
