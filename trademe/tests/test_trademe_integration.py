@@ -68,8 +68,23 @@ async def test_property_seller_filter(action, live_context, env_credentials):
         pytest.skip("Set TRADEME_TEST_PROPERTY_MEMBER_ID to a sandbox property seller's member ID.")
     result = await trademe.execute_action(action, {"member_listing": int(member_id), "rows": 2}, live_context)
     assert result.type == ResultType.ACTION
-    # Search results can be empty; request forwarding is also covered by unit tests.
-    assert isinstance(result.result.data["items"], list)
+    items = result.result.data["items"]
+    assert isinstance(items, list)
+    if not items:
+        pytest.skip("The sandbox seller has no matching property listings; seller scoping cannot be verified.")
+    hidden_owner = False
+    for item in items:
+        details = await trademe.execute_action("get_property_listing", {"listing_id": item["ListingId"]}, live_context)
+        assert details.type == ResultType.ACTION
+        listing = details.result.data["listing"]
+        assert listing["ListingId"] == item["ListingId"]
+        owner_id = (listing.get("Member") or {}).get("MemberId")
+        if not owner_id:
+            hidden_owner = True
+            continue
+        assert owner_id == int(member_id), "Seller-filter search returned a listing owned by another member."
+    if hidden_owner:
+        pytest.skip("Trade Me hid a listing owner ID; seller scoping could not be verified for every result.")
 
 
 async def test_property_listing(live_context, env_credentials):

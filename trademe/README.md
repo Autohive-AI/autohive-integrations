@@ -202,6 +202,10 @@ when credentials are missing. Optional root `.env` settings are
 `TRADEME_TEST_PROPERTY_MEMBER_ID` for seller-filter tests. The property listing
 does not need to belong to the connected account. Search results may be empty;
 an empty result does not prove a seller has property listings.
+Seller-filter live tests read each result's property details and check
+`Member.MemberId` against the requested seller. Empty results or hidden owner IDs
+cause a skip because ownership cannot be verified. A different owner ID causes
+a failure, including when another result has a hidden owner ID.
 
 On 8 December 2026, property sale search, rental search, and location lookup
 passed against the sandbox with the existing seller integration credentials.

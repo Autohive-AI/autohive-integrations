@@ -9,6 +9,7 @@ from autohive_integrations_sdk import FetchResponse, HTTPError, RateLimitError
 from autohive_integrations_sdk.integration import ResultType
 
 from authorize_sandbox import exchange, save_credentials
+from test_trademe_integration import test_property_seller_filter as check_property_seller_filter
 from trademe.trademe import oauth_header, trademe
 
 pytestmark = pytest.mark.unit
@@ -439,3 +440,26 @@ async def test_invalid_property_detail_inputs(action, inputs, mock_context):
     result = await trademe.execute_action(action, inputs, mock_context)
     assert result.type == ResultType.VALIDATION_ERROR
     mock_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
+@pytest.mark.parametrize("owners", [[456, 456], [999], [None, 999], [456, None], [0], []])
+async def test_live_seller_filter_checks_ownership(action, resource, owners, mock_context):
+    items = [{"ListingId": 100 + index} for index in range(len(owners))]
+    mock_context.fetch.side_effect = [
+        response({"List": items, "TotalCount": len(items), "Page": 1, "PageSize": len(items)}),
+        *[
+            response({"ListingId": item["ListingId"], "AreaOfBusiness": 2, "Member": {"MemberId": owner}})
+            for item, owner in zip(items, owners)
+        ],
+    ]
+    if 999 in owners:
+        with pytest.raises(AssertionError, match="owned by another member"):
+            await check_property_seller_filter(action, mock_context, lambda name: "456")
+    elif not owners or any(not owner for owner in owners):
+        with pytest.raises(pytest.skip.Exception, match="seller scoping"):
+            await check_property_seller_filter(action, mock_context, lambda name: "456")
+    else:
+        await check_property_seller_filter(action, mock_context, lambda name: "456")
+    assert mock_context.fetch.call_args_list[0].kwargs["params"]["member_listing"] == 456
+    assert mock_context.fetch.await_count == 1 + len(items)
