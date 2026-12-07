@@ -1,5 +1,5 @@
 """
-Unit tests for the Netlify integration using mocked fetch (SDK 2.0.0).
+Unit tests for the Netlify integration using mocked fetch (SDK 2.1.x).
 
 Covers every action: list_sites, create_site, get_site, update_site,
 delete_site, list_deploys, create_deploy, get_deploy.
