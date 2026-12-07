@@ -116,9 +116,9 @@ python -m pytest workflowmax/tests/test_workflowmax_unit.py -m unit
 python -m pytest workflowmax/tests/test_workflowmax_integration.py -m "integration and not destructive"
 ```
 
-Live tests use the actual SDK HTTP implementation, make six read-only requests with page size 1, and skip without `WORKFLOWMAX_ACCESS_TOKEN` and `WORKFLOWMAX_ACCOUNT_ID`. No live write test is enabled. Test create/update actions manually against dedicated disposable records before release. Verify consent, callback routing, persisted connection and a real token refresh separately in Autohive once its provider is configured.
+Live tests use the actual SDK HTTP implementation, make six read-only requests with page size 1, and skip without `WORKFLOWMAX_ACCESS_TOKEN` and `WORKFLOWMAX_ACCOUNT_ID`. `tests/teamcity.env` supplies the dedicated Advanced trial organisation ID; the runner obtains the access token from the production CI account's `WorkflowMax` OAuth connection. That connection must authorise the same organisation. No tokens or app secrets belong in the environment mapping. No live write test is enabled. Test create/update actions manually against dedicated disposable records before release. Verify consent, callback routing, persisted connection and a real token refresh separately in Autohive once its provider is configured.
 
-For local validation without a PR base, history-aware README/version checks skip; inspect warnings and actual test counts. Live verification is currently blocked at OAuth authorisation by an incomplete platform provider configuration. No provider API requests have been verified yet; mocked tests are not a substitute for a successful connection.
+For local validation without a PR base, history-aware README/version checks skip; inspect warnings and actual test counts. Get Me was verified in beta against the Advanced trial without an explicit account_id. The shared Essentials organisation returned an API-plan restriction. Automated live tests additionally require a usable production CI connection and the organisation setting above; a manual beta connection does not supply CI credentials. Other actions and deployed refresh still need end-to-end verification.
 
 ## References
 
