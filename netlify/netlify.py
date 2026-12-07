@@ -2,6 +2,9 @@ from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandl
 from typing import Dict, Any
 from urllib.parse import quote
 import hashlib
+import base64
+from io import BytesIO
+from zipfile import is_zipfile
 
 # Create the integration
 netlify = Integration.load()
@@ -204,7 +207,29 @@ class CreateDeployAction(ActionHandler):
         step = "preparing file digests"
         try:
             site_id = inputs["site_id"]
-            files = inputs["files"]
+            zip_file = inputs.get("zip_file")
+            if zip_file is not None:
+                step = "reading ZIP attachment"
+                archive = base64.b64decode(zip_file["content"], validate=True)
+                if not is_zipfile(BytesIO(archive)):
+                    raise ValueError("zip_file must contain a valid ZIP archive.")
+                step = f"creating ZIP deploy for site {site_id}"
+                response = await context.fetch(
+                    f"{NETLIFY_API_BASE_URL}/sites/{site_id}/deploys",
+                    method="POST",
+                    headers={"Content-Type": "application/zip"},
+                    data=archive,
+                )
+                deploy_id = response.data.get("id")
+                if not deploy_id:
+                    raise ValueError("Netlify did not return a deploy ID")
+                step = f"retrieving deploy {deploy_id}"
+                final_response = await context.fetch(f"{NETLIFY_API_BASE_URL}/deploys/{deploy_id}", method="GET")
+                deploy = final_response.data
+                deploy_url = deploy.get("deploy_ssl_url") or deploy.get("ssl_url") or deploy.get("url", "")
+                return ActionResult(data={"deploy": deploy, "deploy_url": deploy_url}, cost_usd=0.0)
+
+            files = inputs.get("files", {})
 
             # Prepare files dictionary with SHA1 hashes
             files_dict = {}

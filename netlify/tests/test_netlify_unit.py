@@ -817,3 +817,78 @@ async def test_get_deploy_error_returns_action_error():
     result = await netlify_integration.execute_action("get_deploy", {"deploy_id": "bad-id"}, ctx)
     assert result.type == ResultType.ACTION_ERROR
     assert "Deploy not found" in result.result.message
+
+
+def zip_attachment():
+    import base64
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        archive.writestr("index.html", "<html>" + "generated content" * 10000 + "</html>")
+        archive.writestr("assets/image.png", bytes(range(256)))
+    raw = buffer.getvalue()
+    return {"name": "site.zip", "contentType": "application/zip", "content": base64.b64encode(raw).decode()}, raw
+
+
+@pytest.mark.asyncio
+async def test_create_deploy_zip_preserves_generated_html_and_binary_bytes():
+    attachment, raw = zip_attachment()
+    ctx = make_ctx_multi(
+        [{"id": "d1"}, {"id": "d1", "state": "processing", "deploy_ssl_url": "https://d1.netlify.app"}]
+    )
+    ctx.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": "test_token"}}  # nosec B105
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    assert result.type == ResultType.ACTION
+    assert result.result.data["deploy_url"] == "https://d1.netlify.app"
+    assert result.result.data["deploy"]["state"] == "processing"
+    assert ctx.fetch.await_count == 2
+    upload = ctx.fetch.call_args_list[0]
+    assert upload.args[0] == f"{NETLIFY_API_BASE_URL}/sites/s1/deploys"
+    assert upload.kwargs == {"method": "POST", "headers": {"Content-Type": "application/zip"}, "data": raw}
+    assert ctx.fetch.call_args_list[1].args[0] == f"{NETLIFY_API_BASE_URL}/deploys/d1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content", ["not base64!", "", "bm90IGEgemlw"])
+async def test_create_deploy_zip_rejects_invalid_content_before_fetch(content):
+    attachment, _ = zip_attachment()
+    attachment["content"] = content
+    ctx = make_ctx({})
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    assert result.type == ResultType.ACTION_ERROR
+    ctx.fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_deploy_rejects_both_inputs():
+    attachment, _ = zip_attachment()
+    ctx = make_ctx({})
+    result = await netlify_integration.execute_action(
+        "create_deploy", {"site_id": "s1", "zip_file": attachment, "files": {}}, ctx
+    )
+    assert result.type == ResultType.VALIDATION_ERROR
+    ctx.fetch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_deploy_zip_missing_id():
+    attachment, _ = zip_attachment()
+    ctx = make_ctx({})
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "deploy ID" in result.result.message
+    assert ctx.fetch.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_create_deploy_zip_upload_failure():
+    from autohive_integrations_sdk import HTTPError
+
+    attachment, _ = zip_attachment()
+    ctx = make_ctx_error(HTTPError(500, "Upload failed"))
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "creating ZIP deploy" in result.result.message
+    assert ctx.fetch.await_count == 1

@@ -142,7 +142,8 @@ Creates a new deployment with files.
 
 **Inputs:**
 - `site_id` (required): The ID of the site
-- `files` (required): Object mapping site-root-relative file paths to content
+- `zip_file` (optional): Platform ZIP attachment containing the complete site
+- `files` (optional): Object mapping site-root-relative file paths to text content
   - Example: `{"/index.html": "<html>...</html>", "/style.css": "body {...}"}`
   - The leading slash is optional — `index.html` and `/index.html` are equivalent
 
@@ -162,6 +163,18 @@ Creates a new deployment with files.
   }
 }
 ```
+
+Attach a complete site ZIP using `zip_file` (a platform file input), or provide the existing
+`files` text mapping. Supply exactly one. ZIP attachments preserve generated HTML and
+binary assets without agent-side text or base64 conversion. The platform supplies the
+file object's `name`, `contentType`, and base64 `content`; the integration decodes it
+and posts the original bytes with `Content-Type: application/zip`.
+
+Put `index.html` at the ZIP root, alongside assets, rather than inside a parent folder.
+Each ZIP replaces the complete site; Netlify allows at most 25,000 files per extraction.
+Local file paths in the text mapping are still literal text, not files to read.
+The returned deploy may still be processing; use `get_deploy` until its state is `ready`.
+See [Netlify ZIP deployments](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/#zip-file-method).
 
 ---
 
