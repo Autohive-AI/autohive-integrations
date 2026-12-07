@@ -60,15 +60,23 @@ def ads_client():
     ]
     ga_service = MagicMock(name="GoogleAdsService")
     ga_service.search.return_value = [_customer_row("Pacific/Auckland")]
+    ad_group_service = MagicMock(name="AdGroupService")
+    ad_group_service.ad_group_path.return_value = "customers/2222222222/adGroups/3"
+    ad_service = MagicMock(name="AdGroupAdService")
+    ad_service.mutate_ad_group_ads.return_value.results = [
+        SimpleNamespace(resource_name="customers/2222222222/adGroupAds/3~4")
+    ]
     services = {
         "CampaignBudgetService": budget_service,
         "CampaignService": campaign_service,
         "GoogleAdsService": ga_service,
+        "AdGroupService": ad_group_service,
+        "AdGroupAdService": ad_service,
     }
     client.get_service = lambda name, **kwargs: services[name]
 
     with patch.object(google_ads_module, "_get_google_ads_client", return_value=client):
-        yield SimpleNamespace(budget=budget_service, campaign=campaign_service, ga=ga_service)
+        yield SimpleNamespace(budget=budget_service, campaign=campaign_service, ga=ga_service, ad=ad_service)
 
 
 def _customer_row(time_zone):
@@ -213,3 +221,42 @@ async def test_failed_report_returns_safe_action_error(make_context, ads_client,
     assert result.type == ResultType.ACTION_ERROR
     assert "Reconnect your Google Ads account" in result.result.message
     assert "sensitive provider response" not in result.result.message
+
+
+# ---- Responsive Search Ad asset counts ----
+
+
+@pytest.mark.parametrize("headline_count, description_count", [(3, 2), (15, 2), (3, 4), (15, 4)])
+async def test_rsa_preserves_all_valid_assets(make_context, ads_client, headline_count, description_count):
+    inputs = {
+        "login_customer_id": "1111111111",
+        "customer_id": "2222222222",
+        "ad_group_id": "3",
+        "headlines": [f"Headline {i}" for i in range(headline_count)],
+        "descriptions": [f"Description {i}" for i in range(description_count)],
+        "final_url": "https://example.com",
+    }
+    result = await google_ads.execute_action("create_responsive_search_ad", inputs, make_context(auth=AUTH))
+    assert result.type == ResultType.ACTION
+    ads_client.ad.mutate_ad_group_ads.assert_called_once()
+    operation = ads_client.ad.mutate_ad_group_ads.call_args.kwargs["operations"][0]
+    ad = operation.create.ad.responsive_search_ad
+    assert [asset.text for asset in ad.headlines] == inputs["headlines"]
+    assert [asset.text for asset in ad.descriptions] == inputs["descriptions"]
+
+
+@pytest.mark.parametrize("field, count", [("headlines", 16), ("descriptions", 5)])
+async def test_rsa_rejects_excess_assets(make_context, ads_client, field, count):
+    inputs = {
+        "login_customer_id": "1111111111",
+        "customer_id": "2222222222",
+        "ad_group_id": "3",
+        "headlines": [f"Headline {i}" for i in range(3)],
+        "descriptions": [f"Description {i}" for i in range(2)],
+        "final_url": "https://example.com",
+        field: [f"Asset {i}" for i in range(count)],
+    }
+    result = await google_ads.execute_action("create_responsive_search_ad", inputs, make_context(auth=AUTH))
+    assert result.type == ResultType.VALIDATION_ERROR
+    assert field in str(result.result)
+    ads_client.ad.mutate_ad_group_ads.assert_not_called()
