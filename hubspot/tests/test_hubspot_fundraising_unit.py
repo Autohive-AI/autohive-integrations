@@ -1,6 +1,8 @@
 """Record writes and property metadata needed by fundraising webhook workflows."""
 
-from unittest.mock import create_autospec
+from unittest.mock import AsyncMock, MagicMock, create_autospec
+
+import aiohttp
 
 import pytest
 from autohive_integrations_sdk import ExecutionContext, FetchResponse, HTTPError
@@ -194,3 +196,27 @@ async def test_missing_metadata_is_not_invented(ctx):
     )
     assert result.type == ResultType.ACTION
     assert "modificationMetadata" not in result.result.data["properties"][0]
+
+
+@pytest.mark.parametrize("action,extra", [("create_crm_object", {}), ("update_crm_object", {"record_id": "42"})])
+@pytest.mark.parametrize("failure", [aiohttp.ClientConnectionError, TimeoutError])
+async def test_record_writes_use_real_sdk_without_replaying_uncertain_requests(action, extra, failure):
+    context = ExecutionContext(
+        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": "test-only-token"}},  # nosec B105
+        request_config={"max_retries": 3, "timeout": 30},
+    )
+    session = MagicMock()
+    session.request.side_effect = failure("simulated transport failure")
+    session.close = AsyncMock()
+    context._session = session
+    async with context:
+        result = await hubspot.execute_action(
+            action, {"object_type": "2-123", "properties": {"amount": 25}, **extra}, context
+        )
+    assert result.type == ResultType.ACTION_ERROR
+    assert "simulated transport failure" in result.result.message
+    if action == "create_crm_object":
+        assert "may have been created" in result.result.message
+    session.request.assert_called_once()
+    call = session.request.call_args
+    assert call.kwargs["headers"]["Authorization"] == "Bearer test-only-token"
