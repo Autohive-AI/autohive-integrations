@@ -1634,4 +1634,60 @@ Official references: [object writes and upsert](https://developers.hubspot.com/d
 Read-only live checks for custom-object discovery are included in
 `tests/test_hubspot_integration.py`. Set `HUBSPOT_TEST_CUSTOM_OBJECT_TYPE` to a
 dedicated test object's type ID and run the documented read-only test command.
-Writes require the sandbox acceptance checks above; they are not run automatically.
+Writes require the sandbox acceptance checks below; they are not run automatically.
+
+
+### Fundraising sandbox acceptance tests
+
+The fundraising live tests use SDK 2.1.0's real `ExecutionContext`, preserving
+OAuth injection, response parsing and HTTP errors. A guard rejects writes during
+read-only tests and rejects destinations outside `https://api.hubapi.com`.
+The older tests retain their existing fixture.
+
+Run read-only discovery/search first:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m "integration and not destructive" -k TestFundraisingCustomObjectReads
+```
+
+For write acceptance, prepare a dedicated sandbox custom object with a custom
+unique string property, an editable text property, and a multiple-checkbox
+property with at least two allowed values. Set `HUBSPOT_SANDBOX_ACCESS_TOKEN`
+to a fresh OAuth token for that sandbox, with custom-object read/write and
+property-schema read permissions. The tests never fall back to
+`HUBSPOT_ACCESS_TOKEN` for writes.
+
+Set `HUBSPOT_TEST_FUNDRAISING_FIXTURE` to JSON using your actual internal names:
+
+```json
+{
+  "object_type": "2-123",
+  "id_property": "test_payment_id",
+  "text_property": "test_description",
+  "checkbox_property": "test_roles",
+  "checkbox_values": ["parent", "donor"],
+  "required_properties": {"record_name": "Autohive disposable acceptance record"}
+}
+```
+
+`required_properties` supplies any other fields required to create that object;
+use string values and do not include the three properties under test. Use an
+empty object if none are required. Tests validate the configured property
+metadata before creating records. They do not create or modify property schemas.
+
+**Warning: this command creates, updates and archives real sandbox records.**
+It requires the explicit destructive opt-in and both sandbox settings:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m "integration and destructive" --run-hubspot-destructive -k TestFundraisingSandboxWrites
+```
+
+The lifecycle tests read back creates and updates, check checkbox append,
+replacement and clearing, and check preservation of unrelated properties.
+Upserts with one key must return one record ID; a second key must produce a
+different ID. Every key uses a fresh test UUID. Teardown looks up each test key
+and archives its record, including after an uncertain create; cleanup errors
+fail the test and identify keys needing manual reconciliation. Credentials and
+fixture settings left blank are reported as skips, not successful acceptance.
+These tests must pass against the configured sandbox before enabling a customer
+workflow. Adding them does not itself establish live write verification.

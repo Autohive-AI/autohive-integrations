@@ -31,18 +31,22 @@ and the file naming (test_*_integration.py) is not matched by python_files.
 """
 
 import asyncio
+import json
 import os
 import time
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
+from uuid import uuid4
 
+import aiohttp
 import pytest
-from autohive_integrations_sdk import FetchResponse, HTTPError
+import pytest_asyncio
+from autohive_integrations_sdk import ExecutionContext, FetchResponse, HTTPError
 from autohive_integrations_sdk.integration import ResultType
 
-from hubspot.hubspot import hubspot
+from hubspot.hubspot import OBJECTS_API_URL, PROPERTIES_API_URL, hubspot
 
 pytestmark = pytest.mark.integration
 
@@ -1704,28 +1708,180 @@ class TestLeadCleanup:
 class TestFundraisingCustomObjectReads:
     """Run against an explicitly selected test object; never infer a customer object."""
 
-    async def test_custom_object_metadata(self, live_context):
+    async def test_custom_object_metadata(self, sdk_live_context):
         object_type = os.environ.get("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE", "")
         if not object_type:
             pytest.skip("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE not set")
         result = await hubspot.execute_action(
-            "get_object_properties", {"object_type": object_type, "include_details": True}, live_context
+            "get_object_properties", {"object_type": object_type, "include_details": True}, sdk_live_context
         )
         assert result.type == ResultType.ACTION
         properties = result.result.data["properties"]
         assert properties, "The test object must have properties"
-        raw = {prop["name"]: prop for prop in live_context.api_responses[-1]["results"]}
+        response = await sdk_live_context.fetch(f"{PROPERTIES_API_URL}/{object_type}")
+        raw = {prop["name"]: prop for prop in response.data["results"]}
         for prop in properties:
             for key in ("modificationMetadata", "calculated", "hasUniqueValue"):
                 if key in raw[prop["name"]]:
                     assert prop[key] == raw[prop["name"]][key]
 
-    async def test_custom_object_search(self, live_context):
+    async def test_custom_object_search(self, sdk_live_context):
         object_type = os.environ.get("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE", "")
         if not object_type:
             pytest.skip("HUBSPOT_TEST_CUSTOM_OBJECT_TYPE not set")
         result = await hubspot.execute_action(
-            "search_crm_objects", {"object_type": object_type, "limit": 1}, live_context
+            "search_crm_objects", {"object_type": object_type, "limit": 1}, sdk_live_context
         )
         assert result.type == ResultType.ACTION
         assert len(result.result.data["results"]) <= 1
+
+
+@pytest_asyncio.fixture
+async def sdk_live_context(request, env_credentials):
+    """Preserve SDK transport, OAuth and errors; only guard the destination and read-only methods."""
+    allow_writes = request.node.get_closest_marker("destructive") is not None
+    if allow_writes and not request.config.getoption("--run-hubspot-destructive"):
+        pytest.skip("Sandbox writes require --run-hubspot-destructive")
+    token_name = "HUBSPOT_SANDBOX_ACCESS_TOKEN" if allow_writes else "HUBSPOT_ACCESS_TOKEN"
+    token = env_credentials(token_name)
+    if not token:
+        pytest.skip(f"{token_name} not set")
+    async with ExecutionContext(
+        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": token}},
+        request_config={"max_retries": 0, "timeout": 30},
+    ) as context:
+        sdk_fetch = context.fetch
+
+        async def guarded_fetch(url, *, method="GET", **kwargs):
+            target = urlsplit(url)
+            assert target.scheme == "https" and target.netloc == "api.hubapi.com", "Unexpected HubSpot host"
+            if not allow_writes:
+                assert method.upper() == "GET" or (
+                    method.upper() == "POST" and target.path.endswith(("/search", "/batch/read"))
+                ), f"Read-only test blocked {method} {target.path}"
+            return await sdk_fetch(url, method=method, **kwargs)
+
+        context.fetch = guarded_fetch
+        yield context
+
+
+@pytest_asyncio.fixture
+async def fundraising_sandbox(sdk_live_context, env_credentials):
+    """Use only explicitly configured sandbox properties and unique keys owned by this test."""
+    raw = env_credentials("HUBSPOT_TEST_FUNDRAISING_FIXTURE")
+    if not raw:
+        pytest.skip("HUBSPOT_TEST_FUNDRAISING_FIXTURE not set; see README sandbox setup")
+    config = json.loads(raw)
+    assert config["object_type"].startswith("2-") and config["object_type"][2:].isdigit()
+    names = [config[key] for key in ("id_property", "text_property", "checkbox_property")]
+    assert len(set(names)) == 3, "Use three different sandbox properties"
+    response = await sdk_live_context.fetch(f"{PROPERTIES_API_URL}/{config['object_type']}")
+    definitions = {prop["name"]: prop for prop in response.data["results"]}
+    for name in names:
+        assert name in definitions and not (definitions[name].get("modificationMetadata") or {}).get("readOnlyValue")
+    assert definitions[config["id_property"]].get("hasUniqueValue") is True
+    assert definitions[config["text_property"]]["type"] == "string"
+    checkbox = definitions[config["checkbox_property"]]
+    assert checkbox["fieldType"] == "checkbox"
+    values = config["checkbox_values"]
+    assert len(values) == 2 and len(set(values)) == 2 and all(values)
+    assert set(values) <= {option["value"] for option in checkbox["options"]}
+    assert not set(config.get("required_properties", {})) & set(names)
+    assert all(isinstance(value, str) for value in config.get("required_properties", {}).values())
+    keys = []
+    try:
+        yield config, keys
+    finally:
+        # Look up our UUID keys even after an uncertain create, not only confirmed IDs.
+        failures = []
+        for key in keys:
+            try:
+                response = await sdk_live_context.fetch(
+                    f"{OBJECTS_API_URL}/{config['object_type']}/{quote(key, safe='')}",
+                    params={"idProperty": config["id_property"]},
+                )
+                await sdk_live_context.fetch(
+                    f"{OBJECTS_API_URL}/{config['object_type']}/{response.data['id']}",
+                    method="DELETE",
+                    retry_count=sdk_live_context.config["max_retries"],
+                )
+            except HTTPError as error:
+                if error.status != 404:
+                    failures.append(f"{key}: HTTP {error.status}")
+            except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as error:
+                failures.append(f"{key}: {type(error).__name__}")
+        assert not failures, f"Clean up sandbox keys manually: {failures}"
+
+
+@pytest.mark.destructive
+class TestFundraisingSandboxWrites:
+    """Disposable custom-object lifecycle tests; never use a production token."""
+
+    async def test_create_and_update_preserve_append_replace_and_clear(self, sdk_live_context, fundraising_sandbox):
+        config, keys = fundraising_sandbox
+        key = f"autohive-test-{uuid4().hex}"
+        keys.append(key)
+        first, second = config["checkbox_values"]
+        text = config["text_property"]
+        checkbox = config["checkbox_property"]
+        properties = {
+            **config.get("required_properties", {}),
+            config["id_property"]: key,
+            text: "preserve this value",
+            checkbox: [first],
+        }
+        created = await hubspot.execute_action(
+            "create_crm_object", {"object_type": config["object_type"], "properties": properties}, sdk_live_context
+        )
+        assert created.type == ResultType.ACTION, "Sandbox create failed"
+        record_id = created.result.data["record"]["id"]
+        url = f"{OBJECTS_API_URL}/{config['object_type']}/{record_id}"
+        response = await sdk_live_context.fetch(url, params={"properties": ",".join(properties)})
+        assert response.data["properties"][config["id_property"]] == key
+        assert response.data["properties"][text] == "preserve this value"
+        assert response.data["properties"][checkbox] == first
+        for changes, expected, expected_text in [
+            ({checkbox: f";{second}"}, {first, second}, "preserve this value"),
+            ({checkbox: [second]}, {second}, "preserve this value"),
+            ({checkbox: [], text: None}, set(), ""),
+        ]:
+            updated = await hubspot.execute_action(
+                "update_crm_object",
+                {"object_type": config["object_type"], "record_id": record_id, "properties": changes},
+                sdk_live_context,
+            )
+            assert updated.type == ResultType.ACTION, "Sandbox update failed"
+            response = await sdk_live_context.fetch(url, params={"properties": ",".join(properties)})
+            actual = response.data["properties"]
+            assert set(filter(None, (actual.get(checkbox) or "").split(";"))) == expected
+            assert (actual.get(text) or "") == expected_text
+            assert actual[config["id_property"]] == key
+            for name, value in config.get("required_properties", {}).items():
+                assert actual[name] == str(value)
+
+    async def test_upsert_reuses_one_key_and_keeps_different_keys_separate(self, sdk_live_context, fundraising_sandbox):
+        config, keys = fundraising_sandbox
+        keys.extend(f"autohive-test-{uuid4().hex}" for _ in range(2))
+        ids = []
+        for key, value in [(keys[0], "first"), (keys[0], "updated"), (keys[1], "different")]:
+            result = await hubspot.execute_action(
+                "upsert_crm_object",
+                {
+                    "object_type": config["object_type"],
+                    "id_property": config["id_property"],
+                    "id_value": key,
+                    "properties": {**config.get("required_properties", {}), config["text_property"]: value},
+                },
+                sdk_live_context,
+            )
+            assert result.type == ResultType.ACTION, "Sandbox upsert failed"
+            record_id = result.result.data["record"]["id"]
+            ids.append(record_id)
+            response = await sdk_live_context.fetch(
+                f"{OBJECTS_API_URL}/{config['object_type']}/{record_id}",
+                params={"properties": f"{config['id_property']},{config['text_property']}"},
+            )
+            assert response.data["properties"][config["id_property"]] == key
+            assert response.data["properties"][config["text_property"]] == value
+        assert ids[0] == ids[1]
+        assert ids[2] != ids[0]
