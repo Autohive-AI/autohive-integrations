@@ -1,8 +1,8 @@
 {
   "name": "JobAdder",
   "display_name": "JobAdder",
-  "version": "1.4.0",
-  "description": "JobAdder recruitment integration for jobs, candidates, contacts, companies, notes, applications, placements, and connected-user discovery.",
+  "version": "1.6.0",
+  "description": "JobAdder recruitment integration for jobs, job ads, candidates, contacts, companies, notes, applications, placements, and connected-user discovery.",
   "entry_point": "jobadder.py",
   "auth": {
     "type": "platform",
@@ -12,18 +12,14 @@
       "read_user",
       "read_job",
       "write_job",
+      "read_jobad",
+      "write_jobad",
       "read_candidate",
       "write_candidate",
       "read_contact",
       "write_contact",
       "read_company",
       "read_note",
-      "read_contact_note",
-      "read_candidate_note",
-      "read_job_note",
-      "read_jobapplication_note",
-      "read_placement_note",
-      "read_company_note",
       "read_jobapplication",
       "write_jobapplication",
       "read_placement"
@@ -92,6 +88,139 @@
           "job": {"type": "object", "description": "Job details"}
         },
         "required": ["job"]
+      }
+    },
+    "list_job_ads": {
+      "display_name": "List Job Ads",
+      "description": "Lists JobAdder ad summaries with their state, posting time, and expiry when available. Use these fields to select live ads for review.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Zero-based result offset"},
+          "limit": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 100, "description": "Maximum results to return. Use 0 for the count only."}
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "job_ads": {"type": "array", "items": {"type": "object"}, "description": "Job ad summaries with ad IDs and publication metadata"},
+          "total_count": {"type": "integer", "description": "Total number of job ads"},
+          "links": {"type": "object", "description": "Pagination links returned by JobAdder"}
+        },
+        "required": ["job_ads", "total_count", "links"]
+      }
+    },
+    "get_job_ad": {
+      "display_name": "Get Job Ad",
+      "description": "Retrieves a JobAdder ad by its ad ID, including its title, summary, bullet points, and full description when available.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {"type": "integer", "minimum": 1, "description": "JobAdder ad ID (adId) from List Job Ads"}
+        },
+        "required": ["ad_id"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "job_ad": {"type": "object", "description": "Job ad details, including ad copy and publication metadata"}
+        },
+        "required": ["job_ad"]
+      }
+    },
+    "create_job_ad_draft": {
+      "display_name": "Create Job Ad Draft",
+      "description": "Creates a draft job ad for an owner, optionally linked to an existing job.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "description": "Job ad title"},
+          "owner_user_id": {"type": "integer", "description": "JobAdder user ID of the ad owner"},
+          "job_id": {"type": "integer", "description": "Associated JobAdder job ID"},
+          "reference": {"type": ["string", "null"], "maxLength": 20, "description": "Job ad reference"},
+          "summary": {"type": ["string", "null"], "maxLength": 150, "description": "Short job ad summary"},
+          "bullet_points": {"type": ["array", "null"], "items": {"type": "string"}, "description": "Job ad highlights"},
+          "description": {"type": ["string", "null"], "description": "Full job ad description"}
+        },
+        "required": ["title", "owner_user_id"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "job_ad": {"type": "object", "description": "Created job ad draft"}
+        },
+        "required": ["job_ad"]
+      }
+    },
+    "update_job_ad_draft": {
+      "display_name": "Update Job Ad Draft",
+      "description": "Updates the supplied fields on an existing draft job ad.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {"type": "integer", "minimum": 1, "description": "JobAdder job ad ID"},
+          "title": {"type": ["string", "null"], "maxLength": 80, "description": "Job ad title"},
+          "owner_user_id": {"type": ["integer", "null"], "description": "JobAdder user ID of the ad owner"},
+          "job_id": {"type": "integer", "description": "Associated JobAdder job ID"},
+          "reference": {"type": ["string", "null"], "maxLength": 20, "description": "Job ad reference"},
+          "summary": {"type": ["string", "null"], "maxLength": 150, "description": "Short job ad summary"},
+          "bullet_points": {"type": ["array", "null"], "items": {"type": "string"}, "description": "Job ad highlights"},
+          "description": {"type": ["string", "null"], "description": "Full job ad description"}
+        },
+        "required": ["ad_id"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "updated": {"type": "boolean", "description": "Whether JobAdder accepted the update"},
+          "ad_id": {"type": "integer", "description": "Updated JobAdder job ad ID"}
+        },
+        "required": ["updated", "ad_id"]
+      }
+    },
+    "list_job_ad_applications": {
+      "display_name": "List Job Ad Applications",
+      "description": "Lists all applications received for a specific job ad.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {"type": "integer", "minimum": 1, "description": "JobAdder job ad ID"},
+          "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Zero-based result offset"},
+          "limit": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 100, "description": "Maximum results to return. Use 0 for a count only"}
+        },
+        "required": ["ad_id"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "applications": {"type": "array", "items": {"type": "object"}, "description": "Applications for the job ad"},
+          "total_count": {"type": "integer", "description": "Total number of applications"},
+          "links": {"type": "object", "description": "Pagination links returned by JobAdder"}
+        },
+        "required": ["applications", "total_count", "links"]
+      }
+    },
+    "list_job_ad_active_applications": {
+      "display_name": "List Active Job Ad Applications",
+      "description": "Lists only active applications received for a specific job ad.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ad_id": {"type": "integer", "minimum": 1, "description": "JobAdder job ad ID"},
+          "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Zero-based result offset"},
+          "limit": {"type": "integer", "minimum": 0, "maximum": 1000, "default": 100, "description": "Maximum results to return. Use 0 for a count only"}
+        },
+        "required": ["ad_id"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "applications": {"type": "array", "items": {"type": "object"}, "description": "Active applications for the job ad"},
+          "total_count": {"type": "integer", "description": "Total number of active applications"},
+          "links": {"type": "object", "description": "Pagination links returned by JobAdder"}
+        },
+        "required": ["applications", "total_count", "links"]
       }
     },
     "list_candidates": {

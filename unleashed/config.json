@@ -1,0 +1,4357 @@
+{
+  "name": "Unleashed",
+  "version": "2.1.5",
+  "display_name": "Unleashed",
+  "description": "Unleashed inventory, customer, pricing, sales order, fulfilment, invoice and quote integration.",
+  "entry_point": "unleashed.py",
+  "supports_billing": false,
+  "auth": {
+    "type": "custom",
+    "title": "Unleashed API Credentials",
+    "fields": {
+      "type": "object",
+      "properties": {
+        "api_id": {
+          "type": "string",
+          "description": "API ID.",
+          "label": "API ID",
+          "help_text": "Account Owner: Integration > Unleashed API Access.",
+          "minLength": 1
+        },
+        "api_key": {
+          "type": "string",
+          "description": "API Key.",
+          "format": "password",
+          "label": "API Key",
+          "help_text": "Private API Key for the same Unleashed company. Trial and paid accounts are supported.",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "api_id",
+        "api_key"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "actions": {
+    "list_products": {
+      "display_name": "List Products",
+      "description": "List or search products. Code and description filters match prefixes; search matches code/description text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "search": {
+            "type": "string",
+            "description": "Text contained in product code or description."
+          },
+          "product_code": {
+            "type": "string",
+            "description": "Product code prefix."
+          },
+          "product_description": {
+            "type": "string",
+            "description": "Product description prefix."
+          },
+          "barcode": {
+            "type": "string",
+            "description": "Exact product barcode."
+          },
+          "product_group": {
+            "type": "string",
+            "description": "Product group name; excludes subgroups."
+          },
+          "product_brand": {
+            "type": "string",
+            "description": "Product brand."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code for customer-specific pricing."
+          },
+          "include_obsolete": {
+            "type": "boolean",
+            "description": "Include obsolete products."
+          },
+          "include_attributes": {
+            "type": "boolean",
+            "description": "Include product attributes."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          },
+          "order_by": {
+            "type": "string",
+            "description": "Ordering field.",
+            "enum": [
+              "LastModifiedOn",
+              "CreatedOn"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_product": {
+      "display_name": "Get Product",
+      "description": "Get a product by GUID. Optionally supply customer_guid to include the customer currency, price tier, discount, catalogue default/tier prices and pricing hierarchy for real order preparation. With customer_guid, also retrieves real product/group price rules with pagination/completeness metadata. This is pricing context, not an automatically selected quote.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "product_guid": {
+            "type": "string",
+            "description": "Product GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "customer_guid": {
+            "type": "string",
+            "description": "Optional customer GUID to return real customer currency, discount and tier context alongside catalogue prices.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "product_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          },
+          "pricing_context": {
+            "type": "object",
+            "description": "Optional provider-derived catalogue/customer context when customer_guid is supplied. Includes pricing hierarchy; does not claim to resolve all price rules."
+          }
+        },
+        "required": [
+          "product"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_stock_on_hand": {
+      "display_name": "List Stock On Hand",
+      "description": "List stock, available quantities and allocations. Products without transaction history may be absent; absence does not establish zero stock.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "product_guids": {
+            "type": "string",
+            "description": "One or more product GUIDs separated by commas."
+          },
+          "warehouse_code": {
+            "type": "string",
+            "description": "Warehouse code."
+          },
+          "warehouse_name": {
+            "type": "string",
+            "description": "Warehouse name."
+          },
+          "as_at_date": {
+            "type": "string",
+            "description": "Historical stock date in YYYY-MM-DD format.",
+            "format": "date"
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          },
+          "is_assembled": {
+            "type": "boolean",
+            "description": "Include quantities available through auto-assembly."
+          },
+          "order_by": {
+            "type": "string",
+            "description": "Stock ordering column; default productCode."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_product_stock": {
+      "display_name": "Get Product Stock",
+      "description": "Get a product\u2019s stock across all warehouses. An empty result does not establish zero stock.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "product_guid": {
+            "type": "string",
+            "description": "Product GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "as_at_date": {
+            "type": "string",
+            "description": "Historical date in YYYY-MM-DD format.",
+            "format": "date"
+          },
+          "is_assembled": {
+            "type": "boolean",
+            "description": "Include quantities available through auto-assembly."
+          }
+        },
+        "required": [
+          "product_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "stock": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          }
+        },
+        "required": [
+          "stock"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_product_prices": {
+      "display_name": "List Product Prices",
+      "description": "List pricing rules including customer, quantity and tier pricing. Empty results do not mean the product lacks DefaultSellPrice. Check validity dates, quantities and the documented hierarchy before choosing a transaction price.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "product_code": {
+            "type": "string",
+            "description": "Product code."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code."
+          },
+          "as_at_date": {
+            "type": "string",
+            "description": "Pricing date in YYYY-MM-DD format.",
+            "format": "date"
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          },
+          "product_group_prices": {
+            "type": "string",
+            "description": "Return only prices for this parent product group."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_customers": {
+      "display_name": "List Customers",
+      "description": "List or search customers. Code, name and email filters match prefixes; search is case-sensitive.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "search": {
+            "type": "string",
+            "description": "Text contained in customer code or name; case-sensitive."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code prefix."
+          },
+          "customer_name": {
+            "type": "string",
+            "description": "Customer name prefix."
+          },
+          "contact_email": {
+            "type": "string",
+            "description": "Contact email prefix."
+          },
+          "currency": {
+            "type": "string",
+            "description": "Exact currency code."
+          },
+          "customer_type": {
+            "type": "string",
+            "description": "Customer type."
+          },
+          "include_obsolete": {
+            "type": "boolean",
+            "description": "Include obsolete customers."
+          },
+          "include_all_contacts": {
+            "type": "boolean",
+            "description": "Include up to 100 contacts per customer."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          },
+          "order_by": {
+            "type": "string",
+            "description": "Ordering field.",
+            "enum": [
+              "LastModifiedOn",
+              "CreatedOn"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_customer": {
+      "display_name": "Get Customer",
+      "description": "Get a customer by GUID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer_guid": {
+            "type": "string",
+            "description": "Customer GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "customer_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "create_customer": {
+      "display_name": "Create Customer",
+      "description": "Create a customer, including optional primary contact and addresses. Nested fields use Unleashed names. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write. Address IsDefault=true is unsupported and rejected before writing; adding an address does not assign it to a contact.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "properties": {
+              "BankAccount": {
+                "type": "string",
+                "description": "BankAccount",
+                "maxLength": 500
+              },
+              "BankBranch": {
+                "type": "string",
+                "description": "BankBranch",
+                "maxLength": 500
+              },
+              "BankName": {
+                "type": "string",
+                "description": "BankName",
+                "maxLength": 500
+              },
+              "ContactFirstName": {
+                "type": "string",
+                "description": "ContactFirstName",
+                "maxLength": 500
+              },
+              "ContactLastName": {
+                "type": "string",
+                "description": "ContactLastName",
+                "maxLength": 500
+              },
+              "CustomerCode": {
+                "type": "string",
+                "description": "CustomerCode",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              "CustomerName": {
+                "type": "string",
+                "description": "CustomerName",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              "DDINumber": {
+                "type": "string",
+                "description": "DDINumber",
+                "maxLength": 500
+              },
+              "DeliveryInstruction": {
+                "type": "string",
+                "description": "DeliveryInstruction",
+                "maxLength": 500
+              },
+              "Email": {
+                "type": "string",
+                "description": "Email",
+                "maxLength": 500
+              },
+              "EmailCC": {
+                "type": "string",
+                "description": "EmailCC",
+                "maxLength": 500
+              },
+              "FaxNumber": {
+                "type": "string",
+                "description": "FaxNumber",
+                "maxLength": 500
+              },
+              "GSTVATNumber": {
+                "type": "string",
+                "description": "GSTVATNumber",
+                "maxLength": 500
+              },
+              "MobileNumber": {
+                "type": "string",
+                "description": "MobileNumber",
+                "maxLength": 500
+              },
+              "PhoneNumber": {
+                "type": "string",
+                "description": "PhoneNumber",
+                "maxLength": 500
+              },
+              "TollFreeNumber": {
+                "type": "string",
+                "description": "TollFreeNumber",
+                "maxLength": 500
+              },
+              "Website": {
+                "type": "string",
+                "description": "Website",
+                "maxLength": 500
+              },
+              "XeroCostOfGoodsAccount": {
+                "type": "string",
+                "description": "XeroCostOfGoodsAccount",
+                "maxLength": 500
+              },
+              "XeroSalesAccount": {
+                "type": "string",
+                "description": "XeroSalesAccount",
+                "maxLength": 500
+              },
+              "CustomerType": {
+                "type": "string",
+                "description": "CustomerType",
+                "maxLength": 50
+              },
+              "DeliveryMethod": {
+                "type": "string",
+                "description": "DeliveryMethod",
+                "maxLength": 50
+              },
+              "EORINumber": {
+                "type": "string",
+                "description": "EORINumber",
+                "maxLength": 20
+              },
+              "Notes": {
+                "type": "string",
+                "description": "Notes",
+                "maxLength": 1024
+              },
+              "PaymentTerm": {
+                "type": "string",
+                "description": "PaymentTerm",
+                "maxLength": 100
+              },
+              "SalesOrderGroup": {
+                "type": "string",
+                "description": "SalesOrderGroup",
+                "maxLength": 50
+              },
+              "SellPriceTier": {
+                "type": "string",
+                "description": "SellPriceTier",
+                "maxLength": 25
+              },
+              "TaxCode": {
+                "type": "string",
+                "description": "TaxCode",
+                "maxLength": 50
+              },
+              "HasCreditLimit": {
+                "type": "boolean",
+                "description": "HasCreditLimit"
+              },
+              "Obsolete": {
+                "type": "boolean",
+                "description": "Obsolete"
+              },
+              "PrintInvoice": {
+                "type": "boolean",
+                "description": "PrintInvoice"
+              },
+              "PrintPackingSlipInsteadOfInvoice": {
+                "type": "boolean",
+                "description": "PrintPackingSlipInsteadOfInvoice"
+              },
+              "StopCredit": {
+                "type": "boolean",
+                "description": "StopCredit"
+              },
+              "Taxable": {
+                "type": "boolean",
+                "description": "Taxable"
+              },
+              "CreditLimit": {
+                "type": "number",
+                "description": "CreditLimit"
+              },
+              "DiscountRate": {
+                "type": "number",
+                "description": "DiscountRate"
+              },
+              "TaxRate": {
+                "type": "number",
+                "description": "TaxRate"
+              },
+              "Guid": {
+                "type": "string",
+                "description": "Optional caller-assigned GUID for reconciliation; otherwise generated locally.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "Addresses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "AddressName": {
+                      "type": "string",
+                      "description": " address Name",
+                      "maxLength": 500
+                    },
+                    "City": {
+                      "type": "string",
+                      "description": "City",
+                      "maxLength": 500
+                    },
+                    "Country": {
+                      "type": "string",
+                      "description": "Country",
+                      "maxLength": 500
+                    },
+                    "PostalCode": {
+                      "type": "string",
+                      "description": "PostalCode",
+                      "maxLength": 500
+                    },
+                    "Region": {
+                      "type": "string",
+                      "description": "Region",
+                      "maxLength": 500
+                    },
+                    "StreetAddress": {
+                      "type": "string",
+                      "description": "Street address ",
+                      "maxLength": 500
+                    },
+                    "StreetAddress2": {
+                      "type": "string",
+                      "description": "Street address 2",
+                      "maxLength": 500
+                    },
+                    "Suburb": {
+                      "type": "string",
+                      "description": "Suburb",
+                      "maxLength": 500
+                    },
+                    "AddressType": {
+                      "type": "string",
+                      "description": "Address type.",
+                      "enum": [
+                        "Postal",
+                        "Physical",
+                        "Shipping"
+                      ]
+                    },
+                    "IsDefault": {
+                      "type": "boolean",
+                      "description": "Only false is accepted. Address IsDefault is provider-derived; setting a contact default delivery address requires the customer-contact resource in Unleashed.",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "DeliveryInstruction": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "description": "Address delivery instructions."
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              },
+              "Currency": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Currency GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "CurrencyCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "CurrencyCode"
+                    ]
+                  }
+                ]
+              },
+              "DefaultWarehouse": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Warehouse GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "WarehouseCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "WarehouseCode"
+                    ]
+                  }
+                ]
+              },
+              "CustomerTypeGuid": {
+                "type": "string",
+                "description": "Existing customer type GUID.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "Salesperson": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Salesperson GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "Email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "FullName": {
+                    "type": "string",
+                    "description": "Name."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              },
+              "SellPriceTierReference": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    "description": "Sell price tier GUID."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "CustomerCode",
+              "CustomerName"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "customer",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "update_customer": {
+      "display_name": "Update Customer",
+      "description": "Update selected customer fields after reading the existing record. Preserve nonempty writable fields, omit null optional values, normalize nested references and exclude read-only audit data. Supplied address arrays replace the array. CustomerCode is immutable. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write. Address IsDefault=true is unsupported and rejected before writing; adding an address does not assign it to a contact.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer_guid": {
+            "type": "string",
+            "description": "Customer GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "customer": {
+            "type": "object",
+            "properties": {
+              "BankAccount": {
+                "type": "string",
+                "description": "BankAccount",
+                "maxLength": 500
+              },
+              "BankBranch": {
+                "type": "string",
+                "description": "BankBranch",
+                "maxLength": 500
+              },
+              "BankName": {
+                "type": "string",
+                "description": "BankName",
+                "maxLength": 500
+              },
+              "ContactFirstName": {
+                "type": "string",
+                "description": "ContactFirstName",
+                "maxLength": 500
+              },
+              "ContactLastName": {
+                "type": "string",
+                "description": "ContactLastName",
+                "maxLength": 500
+              },
+              "CustomerName": {
+                "type": "string",
+                "description": "CustomerName",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              "DDINumber": {
+                "type": "string",
+                "description": "DDINumber",
+                "maxLength": 500
+              },
+              "DeliveryInstruction": {
+                "type": "string",
+                "description": "DeliveryInstruction",
+                "maxLength": 500
+              },
+              "Email": {
+                "type": "string",
+                "description": "Email",
+                "maxLength": 500
+              },
+              "EmailCC": {
+                "type": "string",
+                "description": "EmailCC",
+                "maxLength": 500
+              },
+              "FaxNumber": {
+                "type": "string",
+                "description": "FaxNumber",
+                "maxLength": 500
+              },
+              "GSTVATNumber": {
+                "type": "string",
+                "description": "GSTVATNumber",
+                "maxLength": 500
+              },
+              "MobileNumber": {
+                "type": "string",
+                "description": "MobileNumber",
+                "maxLength": 500
+              },
+              "PhoneNumber": {
+                "type": "string",
+                "description": "PhoneNumber",
+                "maxLength": 500
+              },
+              "TollFreeNumber": {
+                "type": "string",
+                "description": "TollFreeNumber",
+                "maxLength": 500
+              },
+              "Website": {
+                "type": "string",
+                "description": "Website",
+                "maxLength": 500
+              },
+              "XeroCostOfGoodsAccount": {
+                "type": "string",
+                "description": "XeroCostOfGoodsAccount",
+                "maxLength": 500
+              },
+              "XeroSalesAccount": {
+                "type": "string",
+                "description": "XeroSalesAccount",
+                "maxLength": 500
+              },
+              "CustomerType": {
+                "type": "string",
+                "description": "CustomerType",
+                "maxLength": 50
+              },
+              "DeliveryMethod": {
+                "type": "string",
+                "description": "DeliveryMethod",
+                "maxLength": 50
+              },
+              "EORINumber": {
+                "type": "string",
+                "description": "EORINumber",
+                "maxLength": 20
+              },
+              "Notes": {
+                "type": "string",
+                "description": "Notes",
+                "maxLength": 1024
+              },
+              "PaymentTerm": {
+                "type": "string",
+                "description": "PaymentTerm",
+                "maxLength": 100
+              },
+              "SalesOrderGroup": {
+                "type": "string",
+                "description": "SalesOrderGroup",
+                "maxLength": 50
+              },
+              "SellPriceTier": {
+                "type": "string",
+                "description": "SellPriceTier",
+                "maxLength": 25
+              },
+              "TaxCode": {
+                "type": "string",
+                "description": "TaxCode",
+                "maxLength": 50
+              },
+              "HasCreditLimit": {
+                "type": "boolean",
+                "description": "HasCreditLimit"
+              },
+              "Obsolete": {
+                "type": "boolean",
+                "description": "Obsolete"
+              },
+              "PrintInvoice": {
+                "type": "boolean",
+                "description": "PrintInvoice"
+              },
+              "PrintPackingSlipInsteadOfInvoice": {
+                "type": "boolean",
+                "description": "PrintPackingSlipInsteadOfInvoice"
+              },
+              "StopCredit": {
+                "type": "boolean",
+                "description": "StopCredit"
+              },
+              "Taxable": {
+                "type": "boolean",
+                "description": "Taxable"
+              },
+              "CreditLimit": {
+                "type": "number",
+                "description": "CreditLimit"
+              },
+              "DiscountRate": {
+                "type": "number",
+                "description": "DiscountRate"
+              },
+              "TaxRate": {
+                "type": "number",
+                "description": "TaxRate"
+              },
+              "Addresses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "AddressName": {
+                      "type": "string",
+                      "description": " address Name",
+                      "maxLength": 500
+                    },
+                    "City": {
+                      "type": "string",
+                      "description": "City",
+                      "maxLength": 500
+                    },
+                    "Country": {
+                      "type": "string",
+                      "description": "Country",
+                      "maxLength": 500
+                    },
+                    "PostalCode": {
+                      "type": "string",
+                      "description": "PostalCode",
+                      "maxLength": 500
+                    },
+                    "Region": {
+                      "type": "string",
+                      "description": "Region",
+                      "maxLength": 500
+                    },
+                    "StreetAddress": {
+                      "type": "string",
+                      "description": "Street address ",
+                      "maxLength": 500
+                    },
+                    "StreetAddress2": {
+                      "type": "string",
+                      "description": "Street address 2",
+                      "maxLength": 500
+                    },
+                    "Suburb": {
+                      "type": "string",
+                      "description": "Suburb",
+                      "maxLength": 500
+                    },
+                    "AddressType": {
+                      "type": "string",
+                      "description": "Address type.",
+                      "enum": [
+                        "Postal",
+                        "Physical",
+                        "Shipping"
+                      ]
+                    },
+                    "IsDefault": {
+                      "type": "boolean",
+                      "description": "Only false is accepted. Address IsDefault is provider-derived; setting a contact default delivery address requires the customer-contact resource in Unleashed.",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "DeliveryInstruction": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "description": "Address delivery instructions."
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              },
+              "Currency": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Currency GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "CurrencyCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "CurrencyCode"
+                    ]
+                  }
+                ]
+              },
+              "DefaultWarehouse": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Warehouse GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "WarehouseCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "WarehouseCode"
+                    ]
+                  }
+                ]
+              },
+              "CustomerTypeGuid": {
+                "type": "string",
+                "description": "Existing customer type GUID.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "Salesperson": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Salesperson GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "Email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "FullName": {
+                    "type": "string",
+                    "description": "Name."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              },
+              "SellPriceTierReference": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                    "description": "Sell price tier GUID."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "customer_guid",
+          "customer"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "customer",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sales_orders": {
+      "display_name": "List Sales Orders",
+      "description": "List sales orders by status, customer, warehouse, date or modification time. Order number overrides the other API filters.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "order_number": {
+            "type": "string",
+            "description": "Exact order number; overrides other filters."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code."
+          },
+          "order_status": {
+            "type": "string",
+            "description": "Comma-separated statuses, for example Parked,Placed."
+          },
+          "custom_order_status": {
+            "type": "string",
+            "description": "Custom order status."
+          },
+          "warehouse_code": {
+            "type": "string",
+            "description": "Warehouse code."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "Order start date in YYYY-MM-DD.",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "Order end date in YYYY-MM-DD.",
+            "format": "date"
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_sales_order": {
+      "display_name": "Get Sales Order",
+      "description": "Get a sales order and its lines by GUID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_guid": {
+            "type": "string",
+            "description": "Sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "order_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "create_sales_order": {
+      "display_name": "Create Sales Order",
+      "description": "Create a Parked sales order with lines. Supply explicit quantities, unit prices and fractional tax rates; omitted line and order totals are calculated with decimal arithmetic, and supplied totals are validated. No completion or stock dispatch occurs. Reads the saved record independently and reports write acceptance separately from verification; review mismatches without automatically repeating a write. Supply the intended RequiredDate explicitly; no artificial test date or price is supplied. When OrderDate is provided, RequiredDate must be on or after it.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "properties": {
+              "CustomerRef": {
+                "type": "string",
+                "description": "CustomerRef",
+                "maxLength": 500
+              },
+              "DeliveryCity": {
+                "type": "string",
+                "description": "DeliveryCity",
+                "maxLength": 500
+              },
+              "DeliveryCountry": {
+                "type": "string",
+                "description": "DeliveryCountry",
+                "maxLength": 500
+              },
+              "DeliveryInstruction": {
+                "type": "string",
+                "description": "DeliveryInstruction",
+                "maxLength": 500
+              },
+              "DeliveryName": {
+                "type": "string",
+                "description": "DeliveryName",
+                "maxLength": 500
+              },
+              "DeliveryRegion": {
+                "type": "string",
+                "description": "DeliveryRegion",
+                "maxLength": 500
+              },
+              "DeliveryStreetAddress": {
+                "type": "string",
+                "description": "DeliveryStreetAddress",
+                "maxLength": 500
+              },
+              "DeliveryStreetAddress2": {
+                "type": "string",
+                "description": "DeliveryStreetAddress2",
+                "maxLength": 500
+              },
+              "DeliverySuburb": {
+                "type": "string",
+                "description": "DeliverySuburb",
+                "maxLength": 500
+              },
+              "SourceId": {
+                "type": "string",
+                "description": "SourceId",
+                "maxLength": 500
+              },
+              "Comments": {
+                "type": "string",
+                "description": "Comments",
+                "maxLength": 2048
+              },
+              "CustomOrderStatus": {
+                "type": "string",
+                "description": "CustomOrderStatus",
+                "maxLength": 15
+              },
+              "DeliveryMethod": {
+                "type": "string",
+                "description": "DeliveryMethod",
+                "maxLength": 50
+              },
+              "DeliveryPostCode": {
+                "type": "string",
+                "description": "DeliveryPostCode",
+                "maxLength": 50
+              },
+              "SalesOrderGroup": {
+                "type": "string",
+                "description": "SalesOrderGroup",
+                "maxLength": 50
+              },
+              "RequiredDate": {
+                "type": "string",
+                "description": "Required date after 2000-01-01, YYYY-MM-DD.",
+                "format": "date"
+              },
+              "Salesperson": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Salesperson GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "Email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "FullName": {
+                    "type": "string",
+                    "description": "Name."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              },
+              "DeliveryContact": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Customer contact GUID belonging to the selected customer, or null to clear."
+                  },
+                  "UseDefaultDeliveryAddress": {
+                    "type": "boolean",
+                    "description": "Use the contact default address."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              },
+              "Guid": {
+                "type": "string",
+                "description": "Optional caller-assigned order GUID; otherwise generated locally.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "OrderNumber": {
+                "type": "string",
+                "description": "Optional unique order number; generated by Unleashed if omitted.",
+                "minLength": 1,
+                "maxLength": 17
+              },
+              "OrderDate": {
+                "type": "string",
+                "description": "Order date after 2000-01-01, YYYY-MM-DD.",
+                "format": "date"
+              },
+              "OrderStatus": {
+                "type": "string",
+                "description": "New orders are always Parked.",
+                "enum": [
+                  "Parked"
+                ],
+                "default": "Parked"
+              },
+              "Customer": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Customer GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "CustomerCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "CustomerCode"
+                    ]
+                  }
+                ]
+              },
+              "Currency": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Currency GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "CurrencyCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "CurrencyCode"
+                    ]
+                  }
+                ]
+              },
+              "Warehouse": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Warehouse GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "WarehouseCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "WarehouseCode"
+                    ]
+                  }
+                ]
+              },
+              "Tax": {
+                "type": "object",
+                "properties": {
+                  "TaxCode": {
+                    "type": "string",
+                    "description": "Existing tax code.",
+                    "minLength": 1
+                  },
+                  "TaxRate": {
+                    "type": "number",
+                    "description": "Fractional tax rate.",
+                    "minimum": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "TaxCode"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "TaxRate"
+                    ]
+                  }
+                ]
+              },
+              "TaxRate": {
+                "type": "number",
+                "description": "Fractional order tax rate.",
+                "minimum": 0
+              },
+              "ExchangeRate": {
+                "type": "number",
+                "description": "Exchange rate; use 1 for base currency.",
+                "exclusiveMinimum": 0
+              },
+              "DiscountRate": {
+                "type": "number",
+                "description": "Fractional discount.",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "SubTotal": {
+                "type": "number",
+                "description": "Sum of supplied line totals. Optional: calculated from supplied lines when omitted; explicit values are validated.",
+                "minimum": 0
+              },
+              "TaxTotal": {
+                "type": "number",
+                "description": "Sum of supplied line taxes. Optional: calculated from supplied lines when omitted; explicit values are validated.",
+                "minimum": 0
+              },
+              "Total": {
+                "type": "number",
+                "description": "SubTotal plus TaxTotal. Optional: calculated from supplied lines when omitted; explicit values are validated.",
+                "minimum": 0
+              },
+              "SalesOrderLines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Guid": {
+                      "type": "string",
+                      "description": "Sales order line GUID.",
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                    },
+                    "LineNumber": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": " Optional: calculated or assigned when omitted."
+                    },
+                    "Product": {
+                      "type": "object",
+                      "properties": {
+                        "Guid": {
+                          "type": "string",
+                          "description": "Product GUID.",
+                          "format": "uuid",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        },
+                        "ProductCode": {
+                          "type": "string",
+                          "description": "Existing reference code.",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [],
+                      "additionalProperties": false,
+                      "anyOf": [
+                        {
+                          "required": [
+                            "Guid"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "ProductCode"
+                          ]
+                        }
+                      ]
+                    },
+                    "OrderQuantity": {
+                      "type": "number",
+                      "description": "Base-unit quantity.",
+                      "exclusiveMinimum": 0
+                    },
+                    "UnitPrice": {
+                      "type": "number",
+                      "description": "Price per base unit.",
+                      "minimum": 0
+                    },
+                    "DiscountRate": {
+                      "type": "number",
+                      "description": "Fractional discount, e.g. 0.1 for 10%.",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "LineTotal": {
+                      "type": "number",
+                      "description": "Tax-exclusive line total after discount, rounded to 2 decimals. Optional: calculated or assigned when omitted.",
+                      "minimum": 0
+                    },
+                    "TaxRate": {
+                      "type": "number",
+                      "description": "Fractional tax rate, e.g. 0.15.",
+                      "minimum": 0
+                    },
+                    "LineTax": {
+                      "type": "number",
+                      "description": "Line tax amount, rounded to 2 decimals. Optional: calculated or assigned when omitted.",
+                      "minimum": 0
+                    },
+                    "Comments": {
+                      "type": "string",
+                      "description": "Line comments.",
+                      "maxLength": 1024
+                    }
+                  },
+                  "required": [
+                    "Product",
+                    "OrderQuantity",
+                    "UnitPrice",
+                    "TaxRate"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "Customer",
+              "Currency",
+              "Warehouse",
+              "Tax",
+              "TaxRate",
+              "ExchangeRate",
+              "SalesOrderLines",
+              "RequiredDate"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "update_sales_order": {
+      "display_name": "Update Sales Order",
+      "description": "Update supported headers and open status on a Parked, Placed or Backordered sales order. Preserve fetched OrderDate and RequiredDate. Lines use dedicated actions; completion uses Complete Sales Order. Independently verifies requested changes and unrelated business-field preservation. Rejects RequiredDate before the fetched OrderDate before writing; explicitly supply a valid intended RequiredDate to resolve a legacy conflict.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_guid": {
+            "type": "string",
+            "description": "Sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "order": {
+            "type": "object",
+            "properties": {
+              "CustomerRef": {
+                "type": "string",
+                "description": "CustomerRef",
+                "maxLength": 500
+              },
+              "DeliveryCity": {
+                "type": "string",
+                "description": "DeliveryCity",
+                "maxLength": 500
+              },
+              "DeliveryCountry": {
+                "type": "string",
+                "description": "DeliveryCountry",
+                "maxLength": 500
+              },
+              "DeliveryInstruction": {
+                "type": "string",
+                "description": "DeliveryInstruction",
+                "maxLength": 500
+              },
+              "DeliveryName": {
+                "type": "string",
+                "description": "DeliveryName",
+                "maxLength": 500
+              },
+              "DeliveryRegion": {
+                "type": "string",
+                "description": "DeliveryRegion",
+                "maxLength": 500
+              },
+              "DeliveryStreetAddress": {
+                "type": "string",
+                "description": "DeliveryStreetAddress",
+                "maxLength": 500
+              },
+              "DeliveryStreetAddress2": {
+                "type": "string",
+                "description": "DeliveryStreetAddress2",
+                "maxLength": 500
+              },
+              "DeliverySuburb": {
+                "type": "string",
+                "description": "DeliverySuburb",
+                "maxLength": 500
+              },
+              "Comments": {
+                "type": "string",
+                "description": "Comments",
+                "maxLength": 2048
+              },
+              "CustomOrderStatus": {
+                "type": "string",
+                "description": "CustomOrderStatus",
+                "maxLength": 15
+              },
+              "DeliveryMethod": {
+                "type": "string",
+                "description": "DeliveryMethod",
+                "maxLength": 50
+              },
+              "DeliveryPostCode": {
+                "type": "string",
+                "description": "DeliveryPostCode",
+                "maxLength": 50
+              },
+              "SalesOrderGroup": {
+                "type": "string",
+                "description": "SalesOrderGroup",
+                "maxLength": 50
+              },
+              "RequiredDate": {
+                "type": "string",
+                "description": "Intended required date after 2000-01-01, YYYY-MM-DD. Required when the existing order date is null/absent because Unleashed may default a null during update. Null clearing is not advertised as supported.",
+                "format": "date"
+              },
+              "Salesperson": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Salesperson GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "Email": {
+                    "type": "string",
+                    "description": "Email."
+                  },
+                  "FullName": {
+                    "type": "string",
+                    "description": "Name."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              },
+              "DeliveryContact": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Customer contact GUID belonging to the selected customer, or null to clear."
+                  },
+                  "UseDefaultDeliveryAddress": {
+                    "type": "boolean",
+                    "description": "Use the contact default address."
+                  }
+                },
+                "required": [
+                  "Guid"
+                ],
+                "additionalProperties": false
+              },
+              "Warehouse": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Warehouse GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "WarehouseCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "WarehouseCode"
+                    ]
+                  }
+                ]
+              },
+              "Tax": {
+                "type": "object",
+                "properties": {
+                  "TaxCode": {
+                    "type": "string",
+                    "description": "Existing tax code.",
+                    "minLength": 1
+                  },
+                  "TaxRate": {
+                    "type": "number",
+                    "description": "Fractional tax rate.",
+                    "minimum": 0
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "TaxCode"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "TaxRate"
+                    ]
+                  }
+                ]
+              },
+              "ExchangeRate": {
+                "type": "number",
+                "description": "Exchange rate; use 1 for base currency.",
+                "exclusiveMinimum": 0
+              },
+              "OrderStatus": {
+                "type": "string",
+                "description": "Open order status. Completion is a separate action.",
+                "enum": [
+                  "Parked",
+                  "Placed",
+                  "Backordered"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "order_guid",
+          "order"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record. Provider field names and date formats are preserved."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_warehouses": {
+      "display_name": "List Warehouses",
+      "description": "List warehouses for stock queries and order creation.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "warehouse_code": {
+            "type": "string",
+            "description": "Warehouse code prefix."
+          },
+          "warehouse_name": {
+            "type": "string",
+            "description": "Warehouse name prefix."
+          },
+          "include_obsolete": {
+            "type": "boolean",
+            "description": "Include obsolete warehouses."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_currencies": {
+      "display_name": "List Currencies",
+      "description": "List currencies and exchange rates. This endpoint is not paginated.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "in_use": {
+            "type": "boolean",
+            "description": "Only currencies in use; excludes the base currency when true."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_taxes": {
+      "display_name": "List Taxes",
+      "description": "List tax codes and rates for sales or expense transactions.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "can_apply_to_revenue": {
+            "type": "boolean",
+            "description": "Filter by revenue applicability."
+          },
+          "can_apply_to_expenses": {
+            "type": "boolean",
+            "description": "Filter by expense applicability."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_payment_terms": {
+      "display_name": "List Payment Terms",
+      "description": "List payment term descriptions for creating or updating customers.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sales_order_statuses": {
+      "display_name": "List Sales Order Statuses",
+      "description": "List fixed and custom sales order statuses. This endpoint is not paginated.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "include_obsolete": {
+            "type": "boolean",
+            "description": "Include obsolete custom statuses."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only records modified since this UTC ISO date or timestamp."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_company": {
+      "display_name": "Get Company",
+      "description": "Get the connected company name, GUID, BaseCurrencyCode and DefaultTaxRate directly from Unleashed. Use BaseCurrencyCode to verify the account base currency before preparing orders; do not infer missing price currencies or exchange rates.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "object",
+            "description": "Company record with provider field names, including BaseCurrencyCode when returned."
+          },
+          "integration_version": {
+            "type": "string",
+            "description": "Version of the deployed integration package; separate from provider company data."
+          }
+        },
+        "required": [
+          "company"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_customer_delivery_addresses": {
+      "display_name": "List Customer Delivery Addresses",
+      "description": "List customer delivery addresses. Returns one provider page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code prefix."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "UTC modified-since date or timestamp."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_customer_types": {
+      "display_name": "List Customer Types",
+      "description": "List customer types. Returns one provider page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sell_price_tiers": {
+      "display_name": "List Sell Price Tiers",
+      "description": "List sell price tiers. Not paginated.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_delivery_methods": {
+      "display_name": "List Delivery Methods",
+      "description": "List delivery methods. Returns one provider page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "name": {
+            "type": "string",
+            "description": "Delivery method name prefix."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "UTC modified-since date or timestamp."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_shipping_companies": {
+      "display_name": "List Shipping Companies",
+      "description": "List shipping companies. Returns one provider page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "include_obsolete": {
+            "type": "boolean",
+            "description": "Include obsolete shipping companies."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_salespersons": {
+      "display_name": "List Salespersons",
+      "description": "List salespersons. Returns one provider page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sales_order_groups": {
+      "display_name": "List Sales Order Groups",
+      "description": "List sales order groups. Returns one provider page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sales_invoices": {
+      "display_name": "List Sales Invoices",
+      "description": "Read existing sales invoices. Number filters override other filters.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code filter; quote filters match prefixes."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "Start date, YYYY-MM-DD."
+          },
+          "end_date": {
+            "type": "string",
+            "description": "End date, YYYY-MM-DD."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "UTC modified-since date or timestamp."
+          },
+          "order_number": {
+            "type": "string",
+            "description": "Sales order number."
+          },
+          "invoice_number": {
+            "type": "string",
+            "description": "Exact number; overrides other filters."
+          },
+          "invoice_status": {
+            "type": "string",
+            "description": "Status or comma-separated statuses. Deleted excluded by default."
+          },
+          "payment_received": {
+            "type": "boolean",
+            "description": "Filter by payment received."
+          },
+          "serial_batch": {
+            "type": "boolean",
+            "description": "Include tracking details."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_sales_invoice": {
+      "display_name": "Get Sales Invoice",
+      "description": "Read an existing sales invoice by GUID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "invoice_guid": {
+            "type": "string",
+            "description": "Sales invoice GUID, not its parent sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "invoice_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "invoice": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          }
+        },
+        "required": [
+          "invoice"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sales_quotes": {
+      "display_name": "List Sales Quotes",
+      "description": "Read existing sales quotes. Number filters override other filters.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "customer_code": {
+            "type": "string",
+            "description": "Customer code filter; quote filters match prefixes."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "Start date, YYYY-MM-DD."
+          },
+          "end_date": {
+            "type": "string",
+            "description": "End date, YYYY-MM-DD."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "UTC modified-since date or timestamp."
+          },
+          "quote_number": {
+            "type": "string",
+            "description": "Exact number; overrides other filters."
+          },
+          "quote_status": {
+            "type": "string",
+            "description": "Status or comma-separated statuses. Deleted excluded by default."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "Source ID; overrides other filters."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_sales_quote": {
+      "display_name": "Get Sales Quote",
+      "description": "Read an existing sales quote by GUID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "quote_guid": {
+            "type": "string",
+            "description": "Sales quote GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "quote_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          }
+        },
+        "required": [
+          "quote"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "add_sales_order_line": {
+      "display_name": "Add Sales Order Line",
+      "description": "Add a product line on an open sales order using the dedicated line endpoint. Product replacement requires removing and adding a line. Provider calculates order totals. Independently reads the order after the write; never automatically retries writes. Verifies exactly one new provider-assigned line GUID and preserves all prior lines; a requested GUID is not an idempotency key.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_guid": {
+            "type": "string",
+            "description": "Sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "line": {
+            "type": "object",
+            "properties": {
+              "Guid": {
+                "type": "string",
+                "description": "Optional requested sales order line GUID. The provider-assigned saved GUID is authoritative; this is not an idempotency key.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "Product": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Product GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "ProductCode": {
+                    "type": "string",
+                    "description": "Existing reference code.",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "ProductCode"
+                    ]
+                  }
+                ]
+              },
+              "OrderQuantity": {
+                "type": "number",
+                "description": "Quantity in base units.",
+                "exclusiveMinimum": 0
+              },
+              "UnitPrice": {
+                "type": "number",
+                "description": "Explicit unit price; no catalogue price is invented.",
+                "minimum": 0
+              },
+              "DiscountRate": {
+                "type": "number",
+                "description": "Fractional discount.",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "Comments": {
+                "type": "string",
+                "description": "Line comments.",
+                "maxLength": 1024
+              },
+              "SerialNumbers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Identifier": {
+                      "type": "string",
+                      "description": "Existing serial identifier.",
+                      "minLength": 1,
+                      "maxLength": 50
+                    }
+                  },
+                  "required": [
+                    "Identifier"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              },
+              "BatchNumbers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Number": {
+                      "type": "string",
+                      "description": "Existing batch number.",
+                      "minLength": 1,
+                      "maxLength": 50
+                    },
+                    "Quantity": {
+                      "type": "number",
+                      "description": "Batch quantity.",
+                      "exclusiveMinimum": 0
+                    },
+                    "ExpiryDate": {
+                      "type": "string",
+                      "description": "Batch expiry date.",
+                      "format": "date"
+                    }
+                  },
+                  "required": [
+                    "Number",
+                    "Quantity"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "Product",
+              "OrderQuantity",
+              "UnitPrice"
+            ],
+            "additionalProperties": false
+          },
+          "serial_batch": {
+            "type": "boolean",
+            "description": "Assign explicitly supplied batch/serial tracking; validate saved assignments."
+          }
+        },
+        "required": [
+          "order_guid",
+          "line"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "update_sales_order_line": {
+      "display_name": "Update Sales Order Line",
+      "description": "Update a product line on an open sales order using the dedicated line endpoint. Product replacement requires removing and adding a line. Provider calculates order totals. Independently reads the order after the write; never automatically retries writes. Carries a recalculated DiscountedUnitPrice companion and checks saved discounted line amounts; never retries an accepted mismatch.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_guid": {
+            "type": "string",
+            "description": "Sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "line_guid": {
+            "type": "string",
+            "description": "Sales order line GUID belonging to the specified order.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "line": {
+            "type": "object",
+            "properties": {
+              "OrderQuantity": {
+                "type": "number",
+                "description": "Quantity in base units.",
+                "exclusiveMinimum": 0
+              },
+              "UnitPrice": {
+                "type": "number",
+                "description": "Explicit unit price; no catalogue price is invented.",
+                "minimum": 0
+              },
+              "DiscountRate": {
+                "type": "number",
+                "description": "Fractional discount.",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "Comments": {
+                "type": "string",
+                "description": "Line comments.",
+                "maxLength": 1024
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "required": [
+          "order_guid",
+          "line",
+          "line_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "remove_sales_order_line": {
+      "display_name": "Remove Sales Order Line",
+      "description": "Remove a product line on an open sales order using the dedicated line endpoint. Product replacement requires removing and adding a line. Provider calculates order totals. Independently reads the order after the write; never automatically retries writes.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_guid": {
+            "type": "string",
+            "description": "Sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "line_guid": {
+            "type": "string",
+            "description": "Sales order line GUID belonging to the specified order.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "order_guid",
+          "line_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "complete_sales_order": {
+      "display_name": "Complete Sales Order",
+      "description": "Complete an eligible sales order using the provider completion endpoint. Can affect stock, shipments, invoicing and accounting. This is an explicit finalising operation; provider validates eligibility. Independently verifies completion. Returns related shipment/invoice dates and workflow changes separately. Provider-generated dates are not forced to OrderDate; review completion_effects warnings, including possible account/UTC date differences.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "order_guid": {
+            "type": "string",
+            "description": "Sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "order_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "completion_effects": {
+            "type": "object",
+            "description": "Related provider shipment/invoice dates, calendar comparisons, workflow companion changes and evidence warnings. Order verification alone does not verify document dates or external accounting."
+          }
+        },
+        "required": [
+          "order",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_sales_shipments": {
+      "display_name": "List Sales Shipments",
+      "description": "List shipments, including open and dispatched shipments. order_number overrides all other filters.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Page number, starting at 1."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 200,
+            "description": "Records per page (1\u20131000); default 200."
+          },
+          "order_number": {
+            "type": "string",
+            "description": "Exact sales order number."
+          },
+          "shipment_status": {
+            "type": "string",
+            "description": "Shipment status."
+          },
+          "warehouse_code": {
+            "type": "string",
+            "description": "Warehouse code."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "UTC start date."
+          },
+          "end_date": {
+            "type": "string",
+            "description": "UTC end date."
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "UTC modified-since timestamp."
+          },
+          "serial_batch": {
+            "type": "boolean",
+            "description": "Include batch/serial tracking."
+          },
+          "order_by": {
+            "type": "string",
+            "description": "Ordering.",
+            "enum": [
+              "ShipmentNumber"
+            ]
+          },
+          "sort": {
+            "type": "string",
+            "description": "Sort direction.",
+            "enum": [
+              "asc",
+              "desc"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "description": "Provider pagination metadata; empty for unpaginated resources."
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Stop when false. Full metadata-free pages indicate more may exist. A mismatched provider page number returns an error without duplicate records."
+          }
+        },
+        "required": [
+          "items",
+          "pagination",
+          "has_more"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_sales_shipment": {
+      "display_name": "Get Sales Shipment",
+      "description": "Read a shipment including line and tracking details.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "shipment_guid": {
+            "type": "string",
+            "description": "Sales shipment GUID, not its parent sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "shipment_guid"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "shipment": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          }
+        },
+        "required": [
+          "shipment"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "create_sales_shipment": {
+      "display_name": "Create Sales Shipment",
+      "description": "Create an open shipment with explicit quantities mapped to existing order lines. Supports partial shipments; does not dispatch. Tracking assignment requires serial_batch=true and existing order allocations. Independently verifies the saved shipment.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "shipment": {
+            "type": "object",
+            "properties": {
+              "Guid": {
+                "type": "string",
+                "description": "Optional caller-assigned sales shipment GUID; otherwise generated locally.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "OrderNumber": {
+                "type": "string",
+                "description": "Existing sales order number.",
+                "minLength": 1,
+                "maxLength": 20
+              },
+              "ShipmentStatus": {
+                "type": "string",
+                "description": "Open shipment status; dispatch is a separate action.",
+                "enum": [
+                  "Parked",
+                  "Placed",
+                  "Picking",
+                  "Picked",
+                  "Packed"
+                ]
+              },
+              "DispatchDate": {
+                "type": "string",
+                "description": "Intended dispatch date, YYYY-MM-DD.",
+                "format": "date"
+              },
+              "Comments": {
+                "type": "string",
+                "description": "Shipment comments.",
+                "maxLength": 500
+              },
+              "TrackingNumber": {
+                "type": "string",
+                "description": "Carrier tracking number.",
+                "maxLength": 100
+              },
+              "NumberOfPackages": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Package count."
+              },
+              "ShipmentWeight": {
+                "type": "string",
+                "description": "Shipment weight including units.",
+                "maxLength": 50
+              },
+              "ShippingCompany": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Shipping company GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "Existing shipping company name.",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "Name"
+                    ]
+                  }
+                ]
+              },
+              "SalesShipmentLines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Product": {
+                      "type": "object",
+                      "properties": {
+                        "ProductCode": {
+                          "type": "string",
+                          "description": "Existing product code.",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "Guid": {
+                          "type": "string",
+                          "description": "Product GUID.",
+                          "format": "uuid",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        }
+                      },
+                      "required": [
+                        "ProductCode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "ShipmentQty": {
+                      "type": "number",
+                      "description": "Quantity to ship; partial quantities supported.",
+                      "exclusiveMinimum": 0
+                    },
+                    "SalesOrderLineNumber": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Source sales order line number."
+                    },
+                    "SerialNumbers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Guid": {
+                            "type": "string",
+                            "description": "Serial-number record GUID.",
+                            "format": "uuid",
+                            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                          },
+                          "Identifier": {
+                            "type": "string",
+                            "description": "Serial identifier.",
+                            "maxLength": 50
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
+                    },
+                    "BatchNumbers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Guid": {
+                            "type": "string",
+                            "description": "Batch-number record GUID.",
+                            "format": "uuid",
+                            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                          },
+                          "Number": {
+                            "type": "string",
+                            "description": "Batch number.",
+                            "maxLength": 50
+                          },
+                          "Quantity": {
+                            "type": "number",
+                            "description": "Batch quantity.",
+                            "exclusiveMinimum": 0
+                          },
+                          "ExpiryDate": {
+                            "type": "string",
+                            "description": "Expiry date.",
+                            "format": "date"
+                          }
+                        },
+                        "required": [
+                          "Quantity"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
+                    }
+                  },
+                  "required": [
+                    "Product",
+                    "ShipmentQty",
+                    "SalesOrderLineNumber"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "OrderNumber",
+              "ShipmentStatus",
+              "SalesShipmentLines"
+            ],
+            "additionalProperties": false
+          },
+          "serial_batch": {
+            "type": "boolean",
+            "description": "Assign supplied serial/batch tracking."
+          }
+        },
+        "required": [
+          "shipment"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "shipment": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "shipment",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "update_sales_shipment": {
+      "display_name": "Update Sales Shipment",
+      "description": "Update shipment details and open status after fetching and preserving writable fields and line GUIDs. Dispatched shipments permit only Comments, TrackingNumber and ShippingCompany. Open line changes use a full replacement array. Never dispatches implicitly. Independently verifies the write. A companion ShipmentStatusEnum change is expected only when the requested ShipmentStatus is independently confirmed.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "shipment_guid": {
+            "type": "string",
+            "description": "Sales shipment GUID, not its parent sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "shipment": {
+            "type": "object",
+            "properties": {
+              "DispatchDate": {
+                "type": "string",
+                "description": "Intended dispatch date, YYYY-MM-DD.",
+                "format": "date"
+              },
+              "Comments": {
+                "type": "string",
+                "description": "Shipment comments.",
+                "maxLength": 500
+              },
+              "TrackingNumber": {
+                "type": "string",
+                "description": "Carrier tracking number.",
+                "maxLength": 100
+              },
+              "NumberOfPackages": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Package count."
+              },
+              "ShipmentWeight": {
+                "type": "string",
+                "description": "Shipment weight including units.",
+                "maxLength": 50
+              },
+              "ShippingCompany": {
+                "type": "object",
+                "properties": {
+                  "Guid": {
+                    "type": "string",
+                    "description": "Shipping company GUID.",
+                    "format": "uuid",
+                    "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  },
+                  "Name": {
+                    "type": "string",
+                    "description": "Existing shipping company name.",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "Guid"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "Name"
+                    ]
+                  }
+                ]
+              },
+              "SalesShipmentLines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Guid": {
+                      "type": "string",
+                      "description": "Existing sales shipment line GUID; retain it when updating that line.",
+                      "format": "uuid",
+                      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                    },
+                    "Product": {
+                      "type": "object",
+                      "properties": {
+                        "ProductCode": {
+                          "type": "string",
+                          "description": "Existing product code.",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "Guid": {
+                          "type": "string",
+                          "description": "Product GUID.",
+                          "format": "uuid",
+                          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                        }
+                      },
+                      "required": [
+                        "ProductCode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "ShipmentQty": {
+                      "type": "number",
+                      "description": "Quantity to ship; partial quantities supported.",
+                      "exclusiveMinimum": 0
+                    },
+                    "SalesOrderLineNumber": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Source sales order line number."
+                    },
+                    "SerialNumbers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Guid": {
+                            "type": "string",
+                            "description": "Serial-number record GUID.",
+                            "format": "uuid",
+                            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                          },
+                          "Identifier": {
+                            "type": "string",
+                            "description": "Serial identifier.",
+                            "maxLength": 50
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
+                    },
+                    "BatchNumbers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Guid": {
+                            "type": "string",
+                            "description": "Batch-number record GUID.",
+                            "format": "uuid",
+                            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                          },
+                          "Number": {
+                            "type": "string",
+                            "description": "Batch number.",
+                            "maxLength": 50
+                          },
+                          "Quantity": {
+                            "type": "number",
+                            "description": "Batch quantity.",
+                            "exclusiveMinimum": 0
+                          },
+                          "ExpiryDate": {
+                            "type": "string",
+                            "description": "Expiry date.",
+                            "format": "date"
+                          }
+                        },
+                        "required": [
+                          "Quantity"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1
+                    }
+                  },
+                  "required": [
+                    "Product",
+                    "ShipmentQty",
+                    "SalesOrderLineNumber"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "description": "Full replacement line array when supplied. Include every retained line and its existing Guid to preserve identity. Omitted array preserves all fetched lines."
+              },
+              "ShipmentStatus": {
+                "type": "string",
+                "description": "Open shipment status; dispatch is a separate action.",
+                "enum": [
+                  "Parked",
+                  "Placed",
+                  "Picking",
+                  "Picked",
+                  "Packed"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "minProperties": 1
+          },
+          "serial_batch": {
+            "type": "boolean",
+            "description": "Assign supplied serial/batch tracking."
+          }
+        },
+        "required": [
+          "shipment_guid",
+          "shipment"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "shipment": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "shipment",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dispatch_sales_shipment": {
+      "display_name": "Dispatch Sales Shipment",
+      "description": "Dispatch an existing open shipment by setting ShipmentStatus=Dispatched through PUT. Removes shipped stock and may affect the order. Preserves existing shipment lines, quantities and tracking; independently verifies dispatch. No automatic retry. A companion ShipmentStatusEnum change is expected only when the requested ShipmentStatus is independently confirmed.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "shipment_guid": {
+            "type": "string",
+            "description": "Sales shipment GUID, not its parent sales order GUID.",
+            "format": "uuid",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "dispatch_date": {
+            "type": "string",
+            "description": "Intended dispatch date, YYYY-MM-DD.",
+            "format": "date"
+          },
+          "tracking_number": {
+            "type": "string",
+            "description": "Tracking number.",
+            "maxLength": 100
+          },
+          "shipping_company": {
+            "type": "object",
+            "properties": {
+              "Guid": {
+                "type": "string",
+                "description": "Shipping company GUID.",
+                "format": "uuid",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              "Name": {
+                "type": "string",
+                "description": "Existing shipping company name.",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": [
+                  "Guid"
+                ]
+              },
+              {
+                "required": [
+                  "Name"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "shipment_guid",
+          "dispatch_date"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "shipment": {
+            "type": "object",
+            "description": "Unleashed record with provider field names."
+          },
+          "verification": {
+            "type": "object",
+            "properties": {
+              "write_status": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "record_guid": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "unverified"
+                ]
+              },
+              "requested_fields_not_saved": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unexpected_business_changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "write_status",
+              "record_guid",
+              "status",
+              "requested_fields_not_saved",
+              "unexpected_business_changes",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "shipment",
+          "verification"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "supports_connected_account": true
+}
