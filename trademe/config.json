@@ -349,12 +349,12 @@
                     "price_min": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "Minimum price in whole NZD. For rentals, this is weekly rent."
+                        "description": "Minimum sale price in whole NZD. Trade Me uses supported price steps. An unsupported minimum becomes NZD 1,000. Check returned prices when exact bounds matter."
                     },
                     "price_max": {
                         "type": "integer",
                         "minimum": 0,
-                        "description": "Maximum price in whole NZD. For rentals, this is weekly rent."
+                        "description": "Maximum sale price in whole NZD. Trade Me uses supported price steps. An unsupported maximum removes the upper limit. Check returned prices when exact bounds matter."
                     },
                     "bedrooms_min": {
                         "type": "integer",

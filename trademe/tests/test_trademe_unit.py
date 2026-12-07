@@ -93,20 +93,25 @@ async def test_list_defaults(action, resource, default_filter, mock_context):
 
 
 @pytest.mark.parametrize("action,resource,default_filter", LISTS)
-async def test_list_next_page(action, resource, default_filter, mock_context):
+@pytest.mark.parametrize("number_type", [int, float])
+async def test_list_next_page(action, resource, default_filter, number_type, mock_context):
     chosen_filter = "ClosingToday" if resource == "SellingItems" else "LastHour"
     mock_context.fetch.return_value = response({"List": None, "TotalCount": 2, "Page": 2, "PageSize": 0})
-    result = await trademe.execute_action(action, {"filter": chosen_filter, "page": 2, "rows": 2}, mock_context)
+    result = await trademe.execute_action(
+        action, {"filter": chosen_filter, "page": number_type(2), "rows": number_type(2)}, mock_context
+    )
     assert result.type == ResultType.ACTION
     assert result.result.data == {"items": [], "total_count": 2, "page": 2, "page_size": 0}
     assert mock_context.fetch.call_args.args[0].endswith(f"/{chosen_filter}.json")
     assert mock_context.fetch.call_args.kwargs["params"] == {"page": 2, "rows": 2}
+    assert all(type(value) is int for value in mock_context.fetch.call_args.kwargs["params"].values())
     mock_context.fetch.assert_awaited_once()
 
 
-async def test_owned_listing(mock_context):
+@pytest.mark.parametrize("listing_id", [123, 123.0])
+async def test_owned_listing(listing_id, mock_context):
     mock_context.fetch.return_value = response({"Title": "Sandbox listing", "Description": ["Example"]})
-    result = await trademe.execute_action("get_selling_listing", {"listing_id": 123}, mock_context)
+    result = await trademe.execute_action("get_selling_listing", {"listing_id": listing_id}, mock_context)
     assert result.type == ResultType.ACTION
     assert result.result.data["listing"]["Title"] == "Sandbox listing"
     assert mock_context.fetch.call_args.args[0] == "https://api.tmsandbox.co.nz/v1/Selling/Listings/123.json"
@@ -278,7 +283,8 @@ async def test_property_search_defaults(action, resource, mock_context):
 
 
 @pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
-async def test_property_search_filters_and_paging(action, resource, mock_context):
+@pytest.mark.parametrize("number_type", [int, float])
+async def test_property_search_filters_and_paging(action, resource, number_type, mock_context):
     inputs = {
         "member_listing": 456,
         "region": 1,
@@ -302,7 +308,8 @@ async def test_property_search_filters_and_paging(action, resource, mock_context
     mock_context.fetch.return_value = response(
         {"List": [item], "TotalCount": 500, "TotalCountTruncated": True, "Page": 2, "PageSize": 1}
     )
-    result = await trademe.execute_action(action, inputs, mock_context)
+    request_inputs = {key: number_type(value) if type(value) is int else value for key, value in inputs.items()}
+    result = await trademe.execute_action(action, request_inputs, mock_context)
     assert result.type == ResultType.ACTION
     assert result.result.data == {
         "items": [item],
@@ -315,14 +322,18 @@ async def test_property_search_filters_and_paging(action, resource, mock_context
     if resource == "Rental":
         expected.update(pets_ok="true", available_now="false")
     assert mock_context.fetch.call_args.kwargs["params"] == expected
+    for key, value in inputs.items():
+        if type(value) is int:
+            assert type(mock_context.fetch.call_args.kwargs["params"][key]) is int
     mock_context.fetch.assert_awaited_once()
 
 
 @pytest.mark.parametrize("area", [2, "Property"])
-async def test_property_listing(area, mock_context):
+@pytest.mark.parametrize("listing_id", [123, 123.0])
+async def test_property_listing(area, listing_id, mock_context):
     listing = {"ListingId": 123, "AreaOfBusiness": area, "Title": "Home", "OpenHomes": []}
     mock_context.fetch.return_value = response(listing)
-    result = await trademe.execute_action("get_property_listing", {"listing_id": 123}, mock_context)
+    result = await trademe.execute_action("get_property_listing", {"listing_id": listing_id}, mock_context)
     assert result.type == ResultType.ACTION
     assert result.result.data == {"listing": listing}
     call = mock_context.fetch.call_args
@@ -402,6 +413,8 @@ async def test_property_wrong_response_shape(action, inputs, mock_context):
     [
         {"member_listing": -1},
         {"member_listing": "me"},
+        {"member_listing": 456.5},
+        {"member_listing": True},
         {"page": 0},
         {"rows": 101},
         {"suburb": "1,../2"},
@@ -433,6 +446,8 @@ async def test_property_inverted_ranges(action, resource, field, mock_context):
         ("get_property_listing", {}),
         ("get_property_listing", {"listing_id": "../Summary"}),
         ("get_property_listing", {"listing_id": 0}),
+        ("get_property_listing", {"listing_id": 123.5}),
+        ("get_property_listing", {"listing_id": True}),
         ("get_property_locations", {"district": 0}),
     ],
 )

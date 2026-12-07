@@ -80,7 +80,7 @@ async def list_items(context, inputs, resource, default_filter):
     data = await get(
         context,
         f"MyTradeMe/{resource}/{inputs.get('filter', default_filter)}",
-        {"page": inputs.get("page", 1), "rows": inputs.get("rows", 50)},
+        {"page": int(inputs.get("page", 1)), "rows": int(inputs.get("rows", 50))},
     )
     if isinstance(data, ActionError):
         return data
@@ -124,7 +124,7 @@ class ListUnsoldItemsAction(ActionHandler):
 @trademe.action("get_selling_listing")
 class GetSellingListingAction(ActionHandler):
     async def execute(self, inputs, context):
-        data = await get(context, f"Selling/Listings/{inputs['listing_id']}")
+        data = await get(context, f"Selling/Listings/{int(inputs['listing_id'])}")
         if isinstance(data, ActionError):
             return data
         return ActionResult(data={"listing": data})
@@ -136,8 +136,13 @@ async def search_properties(context, inputs, resource):
         if minimum is not None and maximum is not None and minimum > maximum:
             return ActionError(message=f"{name}_min must not exceed {name}_max.")
     params = {"page": 1, "rows": 50, **inputs}
-    # aiohttp query parameters do not accept Python booleans.
-    params = {key: str(value).lower() if isinstance(value, bool) else value for key, value in params.items()}
+    for key, value in params.items():
+        # aiohttp query parameters do not accept Python booleans.
+        if isinstance(value, bool):
+            params[key] = str(value).lower()
+        # JSON Schema accepts whole-number floats for integer fields.
+        elif isinstance(value, float) and value.is_integer():
+            params[key] = int(value)
     data = await get(context, f"Search/Property/{resource}", params)
     if isinstance(data, ActionError):
         return data
@@ -167,7 +172,7 @@ class SearchRentalPropertiesAction(ActionHandler):
 @trademe.action("get_property_listing")
 class GetPropertyListingAction(ActionHandler):
     async def execute(self, inputs, context):
-        data = await get(context, f"Listings/{inputs['listing_id']}", {"increment_view_count": "false"})
+        data = await get(context, f"Listings/{int(inputs['listing_id'])}", {"increment_view_count": "false"})
         if isinstance(data, ActionError):
             return data
         if data.get("AreaOfBusiness") not in (2, "Property"):
