@@ -157,21 +157,7 @@
             "required": ["name", "content", "contentType"]
           }
         },
-        "required": ["site_id"],
-        "oneOf": [
-          {
-            "required": ["files"],
-            "not": {
-              "required": ["zip_file"]
-            }
-          },
-          {
-            "required": ["zip_file"],
-            "not": {
-              "required": ["files"]
-            }
-          }
-        ]
+        "required": ["site_id"]
       },
       "output_schema": {
         "type": "object",

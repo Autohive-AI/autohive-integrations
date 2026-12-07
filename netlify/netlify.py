@@ -207,6 +207,9 @@ class CreateDeployAction(ActionHandler):
         step = "preparing file digests"
         try:
             site_id = inputs["site_id"]
+            if ("files" in inputs) == ("zip_file" in inputs):
+                raise ValueError("Supply exactly one of files or zip_file.")
+
             zip_file = inputs.get("zip_file")
             if zip_file is not None:
                 step = "reading ZIP attachment"

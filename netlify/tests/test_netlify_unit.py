@@ -776,10 +776,12 @@ async def test_create_deploy_error_returns_action_error():
 
 
 @pytest.mark.asyncio
-async def test_create_deploy_missing_required_inputs_returns_validation_error():
+async def test_create_deploy_missing_file_source_returns_action_error():
     ctx = make_ctx({})
     result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1"}, ctx)
-    assert result.type == ResultType.VALIDATION_ERROR
+    assert result.type == ResultType.ACTION_ERROR
+    assert "exactly one" in result.result.message
+    ctx.fetch.assert_not_awaited()
 
 
 # =============================================================================
@@ -868,7 +870,8 @@ async def test_create_deploy_rejects_both_inputs():
     result = await netlify_integration.execute_action(
         "create_deploy", {"site_id": "s1", "zip_file": attachment, "files": {}}, ctx
     )
-    assert result.type == ResultType.VALIDATION_ERROR
+    assert result.type == ResultType.ACTION_ERROR
+    assert "exactly one" in result.result.message
     ctx.fetch.assert_not_awaited()
 
 

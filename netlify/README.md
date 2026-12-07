@@ -225,6 +225,8 @@ pytest netlify/tests/test_netlify_unit.py
 
 These call the real Netlify API. Set `NETLIFY_ACCESS_TOKEN` in the repository
 root `.env` (see `.env.example`); tests skip automatically when it is missing.
+The live fixture uses the real SDK `ExecutionContext`, including OAuth injection
+and response/error handling. TeamCity can supply the same token through its environment.
 
 Read-only tests — safe to run repeatedly:
 
@@ -238,6 +240,14 @@ expendable:
 
 ```bash
 pytest netlify/tests/test_netlify_integration.py -m "integration and destructive"
+```
+
+The ZIP lifecycle test creates a temporary site, uploads a generated page and PNG,
+polls until ready, verifies both served files byte for byte, and deletes the site
+in a `finally` block. To run only that destructive test deliberately:
+
+```bash
+pytest netlify/tests/test_netlify_integration.py::TestZipDeployLifecycle -m "integration and destructive"
 ```
 
 ## Common Use Cases
