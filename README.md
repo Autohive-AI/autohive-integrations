@@ -428,6 +428,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [trademe](trademe): Read account details and seller listings with Trade Me OAuth 1.0a custom authentication. Includes five actions for profile details, active listings, sold items, unsold items, and seller listing details. Defaults to the sandbox. Includes local sandbox authorization and read-only live tests.
 
+### Trade Me Jobs
+
+[trademe-jobs](trademe-jobs): Employer company setup, position reads, job catalogue lookups and validation-only requests with bring-your-own OAuth 1.0a custom authentication. Nine actions; position validation always uses dry-run mode. Defaults to sandbox and does not save or publish job ads.
+
 ### Toggl Track
 
 [toggl](toggl): Time tracking integration with Toggl Track API for managing time entries and workspace data. Supports creating time entries with start/stop times, descriptions, project assignments, billable flags, and tags. Features API token authentication via HTTP Basic Auth. Ideal for automating time tracking workflows and logging billable hours.
