@@ -1,7 +1,7 @@
 {
   "name": "HubSpot",
   "display_name": "HubSpot CRM",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "description": "HubSpot CRM integration for managing contacts, companies, deals, and support tickets with advanced pipeline analytics and UTC date handling",
   "entry_point": "hubspot.py",
   "auth": {
@@ -30,7 +30,8 @@
       "crm.schemas.custom.read",
       "crm.objects.line_items.read",
       "crm.objects.quotes.read",
-      "crm.objects.products.read"
+      "crm.objects.products.read",
+      "crm.objects.custom.write"
     ]
   },
   "actions": {
@@ -3563,6 +3564,27 @@
                     "hubspotDefined": {
                       "type": "boolean",
                       "description": "Whether it's a default HubSpot property"
+                    },
+                    "modificationMetadata": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "Provider writability metadata; readOnlyValue=true prohibits changing the value."
+                    },
+                    "calculated": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Provider flag for calculated properties."
+                    },
+                    "hasUniqueValue": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "Whether HubSpot enforces unique values. Required for custom-key upserts."
                     }
                   }
                 }
@@ -6167,6 +6189,27 @@
                       }
                     }
                   }
+                },
+                "modificationMetadata": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Provider writability metadata; readOnlyValue=true prohibits changing the value."
+                },
+                "calculated": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Provider flag for calculated properties."
+                },
+                "hasUniqueValue": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether HubSpot enforces unique values. Required for custom-key upserts."
                 }
               }
             }
@@ -7588,6 +7631,199 @@
           "paging",
           "has_more",
           "after"
+        ]
+      }
+    },
+    "create_crm_object": {
+      "display_name": "Create Crm Object",
+      "description": "Create a Contact, Company, Deal or custom-object record. Use upsert_crm_object with a unique key for retryable webhook processing.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "pattern": "^(contacts|companies|deals|2-[0-9]+)$",
+            "description": "contacts, companies, deals or a custom object type ID such as 2-123. Requires write access to that object."
+          },
+          "properties": {
+            "type": "object",
+            "minProperties": 1,
+            "description": "Properties by internal name. Strings, numbers, booleans and lists of checkbox values are accepted. null or an empty string clears a value. Lists replace selections; use a leading semicolon string to append. Dates must use HubSpot ISO format.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "object_type",
+          "properties"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "properties": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "properties"
+            ]
+          }
+        },
+        "required": [
+          "record"
+        ]
+      }
+    },
+    "update_crm_object": {
+      "display_name": "Update Crm Object",
+      "description": "Update properties on an existing Contact, Company, Deal or custom-object record.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "pattern": "^(contacts|companies|deals|2-[0-9]+)$",
+            "description": "contacts, companies, deals or a custom object type ID such as 2-123. Requires write access to that object."
+          },
+          "properties": {
+            "type": "object",
+            "minProperties": 1,
+            "description": "Properties by internal name. Strings, numbers, booleans and lists of checkbox values are accepted. null or an empty string clears a value. Lists replace selections; use a leading semicolon string to append. Dates must use HubSpot ISO format.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "record_id": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "HubSpot record ID."
+          }
+        },
+        "required": [
+          "object_type",
+          "properties",
+          "record_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "properties": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "properties"
+            ]
+          }
+        },
+        "required": [
+          "record"
+        ]
+      }
+    },
+    "upsert_crm_object": {
+      "display_name": "Upsert Crm Object",
+      "description": "Create or update a record using a custom unique identifier, such as a Stripe payment ID. Verifies hasUniqueValue before writing. Email matching uses upsert_contacts instead.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object_type": {
+            "type": "string",
+            "pattern": "^(contacts|companies|deals|2-[0-9]+)$",
+            "description": "contacts, companies, deals or a custom object type ID such as 2-123. Requires write access to that object."
+          },
+          "properties": {
+            "type": "object",
+            "minProperties": 1,
+            "description": "Properties by internal name. Strings, numbers, booleans and lists of checkbox values are accepted. null or an empty string clears a value. Lists replace selections; use a leading semicolon string to append. Dates must use HubSpot ISO format.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "id_property": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_]+$",
+            "description": "Internal name of an existing custom unique property (hasUniqueValue=true)."
+          },
+          "id_value": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "Stable unique identifier. Reuse the same key for retries; do not use event ID when multiple event types represent one gift."
+          }
+        },
+        "required": [
+          "object_type",
+          "properties",
+          "id_property",
+          "id_value"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "properties": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "properties"
+            ]
+          }
+        },
+        "required": [
+          "record"
         ]
       }
     }
