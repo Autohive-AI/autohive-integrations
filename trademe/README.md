@@ -194,6 +194,14 @@ target the sandbox. They skip when credentials are missing. On 26 November 2026,
 the profile and three seller list tests passed against the sandbox. The seller
 listing detail test skipped because no test listing ID was set.
 
+TeamCity reads the four sandbox credentials from `tests/teamcity.env` through
+`ah:secret`. Store their values in management SSM under
+`/integration-testing/trademe/<ENV_VAR>`, using the variable names in that file.
+These credentials are separate from the production custom auth connection.
+The infrastructure parameters start with placeholder values. Replace them with
+dedicated sandbox credentials before expecting live tests to pass. Optional
+fixture IDs remain commented out until suitable sandbox records are available.
+
 Property unit tests cover search filters (including `member_listing`), paging,
 empty results, count truncation, range validation, property type checks, location
 filtering, and API errors. Property live tests always use the sandbox. They skip
