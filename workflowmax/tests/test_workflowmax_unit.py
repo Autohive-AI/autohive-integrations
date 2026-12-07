@@ -169,21 +169,23 @@ async def test_invalid_timesheet_timing(timing, mock_context):
     mock_context.fetch.assert_not_called()
 
 
-async def test_sdk_injects_bearer_token_and_does_not_replay_write():
+@pytest.mark.parametrize("case", [case for case in CASES if case["method"] != "GET"], ids=lambda case: case["action"])
+@pytest.mark.parametrize("failure", [aiohttp.ClientConnectionError, TimeoutError])
+async def test_sdk_injects_bearer_token_and_does_not_replay_write(case, failure):
     context = ExecutionContext(
         auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": "test-only-token"}},  # nosec B105
         request_config={"max_retries": 3, "timeout": 30},
     )
     session = MagicMock()
     # The SDK's actual request method must see a transport failure only once.
-    session.request.side_effect = aiohttp.ClientConnectionError("simulated connection failure")
+    session.request.side_effect = failure("sensitive transport details")
     session.close = AsyncMock()
     context._session = session
     async with context:
-        result = await workflowmax.execute_action(
-            "create_client", {"account_id": ACCOUNT_ID, "name": "Example test client"}, context
-        )
+        result = await workflowmax.execute_action(case["action"], case["inputs"], context)
     assert result.type == ResultType.ACTION_ERROR
+    assert "may have succeeded" in result.result.message
+    assert "sensitive transport details" not in result.result.message
     session.request.assert_called_once()
     assert session.request.call_args.kwargs["headers"]["Authorization"] == "Bearer test-only-token"
     assert session.request.call_args.kwargs["headers"]["account-id"] == ACCOUNT_ID
@@ -281,3 +283,44 @@ async def test_explicit_organisation_overrides_token(mock_context):
     result = await workflowmax.execute_action("get_me", {"account_id": ACCOUNT_ID}, mock_context)
     assert result.type == ResultType.ACTION
     assert mock_context.fetch.call_args.kwargs["headers"]["account-id"] == ACCOUNT_ID
+
+
+async def test_update_job_rejects_staff_reassignment_before_request(mock_context):
+    result = await workflowmax.execute_action(
+        "update_job",
+        {"account_id": ACCOUNT_ID, "job_id": "J000001", "staff_assigned": [{"UUID": ACCOUNT_ID}]},
+        mock_context,
+    )
+    assert result.type == ResultType.VALIDATION_ERROR
+    mock_context.fetch.assert_not_awaited()
+
+
+async def test_create_job_preserves_staff_assignment(mock_context):
+    case = next(case for case in CASES if case["action"] == "create_job")
+    staff = [{"UUID": ACCOUNT_ID}]
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={"uuid": ACCOUNT_ID})
+    result = await workflowmax.execute_action("create_job", {**case["inputs"], "staff_assigned": staff}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.call_args.kwargs["json"] == {**case["body"], "staffAssigned": staff}
+
+
+@pytest.mark.parametrize(
+    "action, manager_keys",
+    [
+        ("create_client", ("clientManagerUuid", "jobManagerUuid")),
+        ("update_client", ("clientManagerUUID", "jobManagerUUID")),
+    ],
+)
+async def test_client_manager_fields_use_endpoint_specific_case(action, manager_keys, mock_context):
+    case = next(case for case in CASES if case["action"] == action)
+    manager_id = "00000000-0000-4000-8000-000000000999"
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={"uuid": ACCOUNT_ID})
+    result = await workflowmax.execute_action(
+        action, {**case["inputs"], "client_manager_id": ACCOUNT_ID, "job_manager_id": manager_id}, mock_context
+    )
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.call_args.kwargs["json"] == {
+        **case["body"],
+        manager_keys[0]: ACCOUNT_ID,
+        manager_keys[1]: manager_id,
+    }
