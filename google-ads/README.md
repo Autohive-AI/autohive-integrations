@@ -145,8 +145,6 @@ Adds negative keywords to an ad group to prevent ads from showing for specific s
 #### `create_responsive_search_ad`
 Creates a new Responsive Search Ad (RSA) in an existing ad group with multiple headlines and descriptions.
 
-Inputs exceeding 15 headlines or 4 descriptions are rejected with a validation error before an ad is submitted. Extra assets are never silently dropped.
-
 **Inputs:**
 - `login_customer_id` (required): Manager Account ID (MCC) without dashes
 - `customer_id` (required): The Google Ads Customer ID
@@ -157,6 +155,14 @@ Inputs exceeding 15 headlines or 4 descriptions are rejected with a validation e
 - `path1` (optional): First path text in display URL (max 15 characters)
 - `path2` (optional): Second path text in display URL (max 15 characters)
 - `status` (optional): Status for the ad. Defaults to PAUSED
+
+The action never truncates text or silently drops extra assets. It rejects invalid asset counts before contacting Google.
+For literal text, wide and full-width characters count as two toward the limits. Over-limit errors name each affected
+item and its counted length without including the submitted copy. These checks run before OAuth client initialization.
+
+Text containing recognized Google dynamic expressions (keyword insertion, customizers, location insertion, and countdowns)
+is sent unchanged for Google to validate. Expression source length is not display length, so the action does not apply
+local literal-text limits to those fields. Google can still reject invalid expressions, replacements, or defaults.
 
 ---
 
