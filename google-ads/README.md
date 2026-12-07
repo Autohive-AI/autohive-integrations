@@ -145,6 +145,8 @@ Adds negative keywords to an ad group to prevent ads from showing for specific s
 #### `create_responsive_search_ad`
 Creates a new Responsive Search Ad (RSA) in an existing ad group with multiple headlines and descriptions.
 
+Inputs exceeding 15 headlines or 4 descriptions are rejected with a validation error before an ad is submitted. Extra assets are never silently dropped.
+
 **Inputs:**
 - `login_customer_id` (required): Manager Account ID (MCC) without dashes
 - `customer_id` (required): The Google Ads Customer ID

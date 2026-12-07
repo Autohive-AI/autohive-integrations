@@ -904,13 +904,13 @@ class CreateResponsiveSearchAdAction(ActionHandler):
             ad_group_ad.ad.final_urls.append(final_url)
 
             # Add headlines
-            for headline_text in headlines[:15]:
+            for headline_text in headlines:
                 ad_text_asset = client.get_type("AdTextAsset")
                 ad_text_asset.text = headline_text[:30]
                 ad_group_ad.ad.responsive_search_ad.headlines.append(ad_text_asset)
 
             # Add descriptions
-            for desc_text in descriptions[:4]:
+            for desc_text in descriptions:
                 ad_text_asset = client.get_type("AdTextAsset")
                 ad_text_asset.text = desc_text[:90]
                 ad_group_ad.ad.responsive_search_ad.descriptions.append(ad_text_asset)
