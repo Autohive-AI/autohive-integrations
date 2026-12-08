@@ -115,13 +115,20 @@ Keep workflow traffic below this limit. See [throttling](https://www.carjam.co.n
 Display **Data supplied by CarJam – carjam.co.nz** wherever results are shown.
 Every successful result includes this attribution.
 
-CarJam's [API terms](https://www.carjam.co.nz/cms/developer-connection-api-terms-and-conditions/)
-restrict automated systems to transient use for the immediate user request.
-Saving vehicle data in workflow execution history, conversation history, logs, databases or other stores
-requires prior written CarJam consent. Personal Motor Vehicle Register information has further restrictions.
-This integration creates no local vehicle-data cache or log, but it cannot control Autohive platform retention.
-Before production release, confirm that platform data handling meets the terms or obtain the required written consent.
-A user-provided API key does not remove these restrictions.
+New Zealand vehicle data may be retained in customer history under these conditions:
+
+1. Data stays in the history of the customer whose API key paid for the lookup. Only that customer's own users can access it.
+2. Data is not used to answer another customer's requests or to train, fine-tune or evaluate any model.
+3. Data is not copied into a shared store, index or dataset outside that customer's history.
+4. Data is deleted when the customer deletes the history or closes their Autohive account.
+5. These conditions cover New Zealand vehicle data only. Australian data must not be retained.
+6. Registered-owner details and ownership history are excluded. The integration does not request them.
+7. CarJam attribution is displayed wherever the data is displayed, including summaries and tables.
+
+See [CarJam's API terms](https://www.carjam.co.nz/cms/developer-connection-api-terms-and-conditions/).
+This integration creates no local vehicle-data cache or log. Platform controls must enforce
+customer-only access, permitted storage, deletion and attribution. These requirements are not
+guaranteed by the integration alone. Confirm the platform meets these conditions before production release.
 
 ### Integration-local privacy protection
 

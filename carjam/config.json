@@ -34,7 +34,7 @@
   "actions": {
     "get_vehicle": {
       "display_name": "Get Vehicle (Paid)",
-      "description": "PAID in production: looks up a New Zealand registration plate or VIN and charges the CarJam account linked to your API key. Includes basic vehicle, registration, WOF/COF and odometer data where available. PPSR and RUC history add charges; past-plate PPSR adds a charge per plate. Cached and vehicle-not-found lookups can also incur charges. Rates depend on your CarJam agreement. NOT PAID in the test environment, which returns test data only. https://www.carjam.co.nz/dev/api-pricing/",
+      "description": "PAID in production: looks up a New Zealand registration plate or VIN and charges the CarJam account linked to your API key. Includes basic vehicle, registration, WOF/COF and odometer data where available. PPSR and RUC history add charges; past-plate PPSR adds a charge per plate. Cached and vehicle-not-found lookups can also incur charges. Rates depend on your CarJam agreement. NOT PAID in the test environment, which returns test data only. https://www.carjam.co.nz/dev/api-pricing/ Display 'Data supplied by CarJam – carjam.co.nz' wherever this data is shown, including results, summaries and tables. Keep data only in the history of the customer whose API key paid for the lookup, visible only to that customer's own users. Do not use it to answer another customer's requests or to train, fine-tune or evaluate any model. Do not copy it into a shared store, index or dataset outside that customer's history. Delete it when the customer deletes the history or closes their Autohive account. Do not request registered-owner details or ownership history.",
       "input_schema": {
         "type": "object",
         "properties": {
