@@ -154,8 +154,8 @@ TeamCity reads the four sandbox credentials from `tests/teamcity.env` through
 These credentials are separate from the production custom auth connection.
 The infrastructure parameters start with placeholder values. Replace them with
 dedicated sandbox credentials before expecting live tests to pass. The owned
-listing fixture is set in `teamcity.env`. Property fixture IDs remain
-commented out until suitable sandbox records are available.
+listing and property listing fixtures are set in `teamcity.env`. The property
+seller member ID remains commented out until a suitable sandbox seller is available.
 
 Property unit tests cover search filters (including `member_listing`), paging,
 empty results, count truncation, range validation, property type checks, location
