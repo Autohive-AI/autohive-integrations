@@ -1,7 +1,7 @@
 {
   "name": "HubSpot",
   "display_name": "HubSpot CRM",
-  "version": "4.4.1",
+  "version": "4.5.0",
   "description": "HubSpot CRM integration for managing contacts, companies, deals, and support tickets with advanced pipeline analytics and UTC date handling",
   "entry_point": "hubspot.py",
   "auth": {
@@ -7429,7 +7429,7 @@
     },
     "get_current_user": {
       "display_name": "Get Connected User",
-      "description": "Resolve the user who authorized this shared HubSpot connection, not the person currently chatting. Older connections must reconnect to supply identity metadata.",
+      "description": "Resolve the user who authorized this shared HubSpot connection, not the person currently chatting. Older connections must reconnect to supply identity metadata. Uses the authorizing user metadata from the OAuth connection; a service key alone has no connected-user identity.",
       "input_schema": {
         "type": "object",
         "properties": {},

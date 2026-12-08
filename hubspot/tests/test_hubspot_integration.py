@@ -1927,9 +1927,11 @@ class TestRemainingActionCoverage:
         assert result.result.data["email"] == email
 
     async def test_recent_deals_returns_seeded_records(self, live_context):
+        require_deal_id()
         result = await hubspot.execute_action("get_recent_deals", {"limit": 5}, live_context)
         assert result.type == ResultType.ACTION, result.result
-        assert result.result.data["deals"]["results"], "Seed donation deals before running the complete suite"
+        assert isinstance(result.result.data["deals"], list)
+        assert result.result.data["deals"], "Seed donation deals before running the complete suite"
 
     @pytest.mark.parametrize("action", ["get_campaigns", "get_campaign", "get_campaign_performance"])
     async def test_campaign_reads(self, live_context, env_credentials, action):

@@ -5667,7 +5667,9 @@ class ArchiveLeadAction(ActionHandler):
 class MergeLeadsAction(ActionHandler):
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
         return ActionError(
-            message="HubSpot does not support merging Lead records. Update or archive duplicate Leads instead."
+            message=f"HubSpot does not support merging Lead records "
+            f"({inputs['primary_lead_id']} and {inputs['lead_id_to_merge']}). "
+            "Update or archive duplicate Leads instead."
         )
 
 

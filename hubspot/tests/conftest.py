@@ -9,6 +9,12 @@ import pytest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 
+def pytest_configure(config):
+    # HiveUp's isolated runner imports this suite without the repository's marker declarations.
+    config.addinivalue_line("markers", "integration: Live API tests, excluded from offline runs")
+    config.addinivalue_line("markers", "destructive: Explicitly opted-in sandbox mutations")
+
+
 def pytest_addoption(parser):
     parser.addoption(
         "--run-hubspot-destructive",

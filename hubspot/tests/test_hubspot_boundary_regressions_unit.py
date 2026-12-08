@@ -295,3 +295,17 @@ async def test_lead_handlers_return_provider_errors(ctx, action, inputs):
     result = await hubspot.execute_action(action, inputs, ctx)
     assert result.type == ResultType.ACTION_ERROR
     assert "MISSING_SCOPES" in result.result.message
+
+
+@pytest.mark.parametrize("records", [[{"id": "12", "properties": {}}], []])
+async def test_recent_deals_live_assertion_reads_the_action_list_not_provider_envelope(ctx, monkeypatch, records):
+    from hubspot.tests import test_hubspot_integration as live_tests
+
+    monkeypatch.setattr(live_tests, "TEST_DEAL_ID", "12")
+    ctx.fetch.return_value = response({"results": records})
+    run = live_tests.TestRemainingActionCoverage().test_recent_deals_returns_seeded_records
+    if records:
+        await run(ctx)
+    else:
+        with pytest.raises(AssertionError, match="Seed donation deals"):
+            await run(ctx)
