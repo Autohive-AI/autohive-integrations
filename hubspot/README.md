@@ -1691,3 +1691,57 @@ fail the test and identify keys needing manual reconciliation. Credentials and
 fixture settings left blank are reported as skips, not successful acceptance.
 These tests must pass against the configured sandbox before enabling a customer
 workflow. Adding them does not itself establish live write verification.
+
+### Complete regression checks
+
+Run the offline suite with a strict **statement coverage** threshold (requires
+`pytest-cov` in the prepared test environment):
+
+```bash
+python -m pytest hubspot/tests -m unit --cov=hubspot --cov-fail-under=100 --cov-report=term-missing
+```
+
+Statement coverage measures executed source lines; it does not prove every
+combination of inputs, retries or provider responses. The boundary regressions
+also check pagination/deduplication, full write payloads, partial/unfinished
+batches, invalid filters, authorization failures and uncertain writes.
+
+The live suite uses the actual SDK transport and auth, with an HTTP spy for
+request-count assertions. Mutations require `--run-hubspot-destructive`, the
+separate `HUBSPOT_SANDBOX_ACCESS_TOKEN`, and an account whose type is
+`DEVELOPER_TEST`. Test-owned lifecycle records are archived during cleanup.
+
+A complete live run must verify all configured actions and must have no skips:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m integration \
+  --run-hubspot-destructive --require-all-hubspot-actions \
+  --hubspot-action-report=/tmp/hubspot-live-actions.json
+```
+
+This mode counts successful action results obtained through real SDK contexts.
+The retained `merge_leads` compatibility action must instead return its specific
+unsupported-operation error. An invocation that fails, a mocked context, a
+missing action or a skipped test cannot satisfy the completeness check. Normal
+pytest failures also fail the run.
+
+Prepare the root `.env` using its blank HubSpot entries. In addition to the
+existing contact/company/deal/ticket/list/owner/custom-object/catalog fixtures,
+the complete run needs:
+
+- `HUBSPOT_RUN_LEAD_TESTS=1` and a Lead-enabled developer test account.
+- A static contact list with at least two members and linked tasks.
+- `HUBSPOT_TEST_UNSET_SUBJECT_TICKET_ID`: a recent ticket with an actually unset
+  subject, not a subject cleared to an empty string.
+- `HUBSPOT_TEST_CAMPAIGN_ID`: a campaign with a landing page, marketing email,
+  form and blog-post asset. Empty asset lists do not pass the fixture tests.
+- `HUBSPOT_TEST_MARKETING_EMAIL_ID`: the draft/email associated with that campaign.
+- `HUBSPOT_TEST_TRANSCRIPT_ID`: a stored transcript with speaker/timing/text
+  utterances. Its call must be linked to the configured contact and deal and
+  appear among their five latest calls.
+- `HUBSPOT_TEST_CONVERSATION_TICKET_ID`: a ticket linked to a conversation that
+  contains readable message replies. A ticket with notes alone is insufficient.
+
+`get_current_user` is tested with a real owner lookup and the connection metadata
+contract supplied directly to the context; this is not an OAuth installation or
+refresh test. Keep populated manifests, access tokens and reports out of git.

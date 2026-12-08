@@ -1,8 +1,9 @@
-"""Live HubSpot tests need explicit permission before any write can reach the network."""
+"""Live tests preserve SDK behavior and require explicit sandbox permission before writes."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from autohive_integrations_sdk import FetchResponse
 from hubspot.tests.test_hubspot_integration import live_context
 
 pytestmark = pytest.mark.unit
@@ -15,24 +16,60 @@ def request_for(*, destructive=False, opt_in=False):
     return request
 
 
-def test_destructive_live_test_skips_before_reading_credentials_without_opt_in():
+async def test_destructive_live_test_skips_before_reading_credentials_without_opt_in():
     credentials = MagicMock()
+    generator = live_context.__wrapped__(request_for(destructive=True), credentials)
     with pytest.raises(pytest.skip.Exception, match="run-hubspot-destructive"):
-        live_context.__wrapped__(request_for(destructive=True), credentials)
+        await anext(generator)
     credentials.assert_not_called()
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH", "PUT", "DELETE"])
-async def test_unmarked_live_test_blocks_mutation_before_opening_http_session(method):
-    context = live_context.__wrapped__(request_for(), lambda _: "fake-test-token")
-    with patch("aiohttp.ClientSession") as session:
-        with pytest.raises(AssertionError, match="Read-only test blocked"):
-            await context.fetch("https://api.hubapi.com/crm/objects/2026-09/contacts/1", method=method)
-        session.assert_not_called()
+async def test_unmarked_live_test_blocks_mutation_before_sending_http_request(method):
+    generator = live_context.__wrapped__(request_for(), lambda _: "fake-test-token")
+    context = await anext(generator)
+    try:
+        with patch("aiohttp.ClientSession") as session:
+            with pytest.raises(AssertionError, match="Read-only test blocked"):
+                await context.fetch("https://api.hubapi.com/crm/objects/2026-09/contacts/1", method=method)
+            session.assert_not_called()
+    finally:
+        await generator.aclose()
 
 
-def test_destructive_live_test_can_prepare_context_only_after_explicit_opt_in():
+@pytest.mark.parametrize("account_type", ["DEVELOPER_TEST", "STANDARD"])
+async def test_writes_require_the_separate_sandbox_token_and_developer_test_account(account_type):
     credentials = MagicMock(return_value="fake-test-token")
-    context = live_context.__wrapped__(request_for(destructive=True, opt_in=True), credentials)
-    credentials.assert_called_once_with("HUBSPOT_ACCESS_TOKEN")
-    context.fetch.assert_not_called()
+    context = MagicMock()
+    sdk_fetch = AsyncMock(return_value=FetchResponse(status=200, headers={}, data={"accountType": account_type}))
+    context.fetch = sdk_fetch
+    manager = MagicMock()
+    manager.__aenter__ = AsyncMock(return_value=context)
+    manager.__aexit__ = AsyncMock(return_value=False)
+    with patch("hubspot.tests.test_hubspot_integration.ExecutionContext", return_value=manager):
+        generator = live_context.__wrapped__(request_for(destructive=True, opt_in=True), credentials)
+        if account_type == "DEVELOPER_TEST":
+            prepared = await anext(generator)
+            prepared.fetch.assert_not_awaited()
+            await generator.aclose()
+        else:
+            with pytest.raises(AssertionError, match="Writes require a developer test account"):
+                await anext(generator)
+    credentials.assert_called_once_with("HUBSPOT_SANDBOX_ACCESS_TOKEN")
+    sdk_fetch.assert_awaited_once_with("https://api.hubapi.com/account-info/v3/details")
+
+
+@pytest.mark.parametrize(
+    "verified,skips,complete",
+    [
+        ({"read", "write"}, 0, True),
+        ({"read"}, 0, False),
+        ({"read", "write"}, 1, False),
+    ],
+)
+def test_full_live_coverage_cannot_pass_for_missing_actions_or_skips(verified, skips, complete):
+    from hubspot.tests.conftest import action_coverage_summary
+
+    result = action_coverage_summary({"read": {}, "write": {}}, verified, skips)
+    assert result["complete"] is complete
+    assert result["missing_actions"] == sorted({"read", "write"} - verified)

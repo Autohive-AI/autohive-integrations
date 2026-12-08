@@ -36,14 +36,14 @@ import os
 import time
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 import aiohttp
 import pytest
 import pytest_asyncio
-from autohive_integrations_sdk import ExecutionContext, FetchResponse, HTTPError
+from autohive_integrations_sdk import ExecutionContext, HTTPError
 from autohive_integrations_sdk.integration import ResultType
 
 from hubspot.hubspot import OBJECTS_API_URL, PROPERTIES_API_URL, hubspot
@@ -59,60 +59,39 @@ TEST_OWNER_ID = os.environ.get("HUBSPOT_TEST_OWNER_ID", "")
 TEST_CONTACT_EMAIL = os.environ.get("HUBSPOT_TEST_CONTACT_EMAIL", "")
 
 
-@pytest.fixture
-def live_context(request, env_credentials):
-    """Execution context wired to a real HTTP client with HubSpot OAuth token.
-
-    The HubSpot integration relies on context.fetch to auto-inject the OAuth token
-    (auth.type = "platform"). In tests we bypass the SDK auth layer and manually
-    add the Authorization header to every request.
-    """
+@pytest_asyncio.fixture
+async def live_context(request, env_credentials):
+    """Use the real SDK transport/auth; spy on calls for response and efficiency assertions."""
     allow_writes = request.node.get_closest_marker("destructive") is not None
     if allow_writes and not request.config.getoption("--run-hubspot-destructive"):
         pytest.skip("Destructive HubSpot tests require --run-hubspot-destructive and a dedicated test account")
+    token_name = "HUBSPOT_SANDBOX_ACCESS_TOKEN" if allow_writes else "HUBSPOT_ACCESS_TOKEN"
+    token = env_credentials(token_name)
+    if not token:
+        pytest.skip(f"{token_name} not set")
+    async with ExecutionContext(
+        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": token}},
+        request_config={"max_retries": 0, "timeout": 30},
+    ) as context:
+        sdk_fetch = context.fetch
+        if allow_writes:
+            sandbox_response = await sdk_fetch("https://api.hubapi.com/account-info/v3/details")
+            assert sandbox_response.data["accountType"] == "DEVELOPER_TEST", "Writes require a developer test account"
+        context.api_responses = []
 
-    access_token = env_credentials("HUBSPOT_ACCESS_TOKEN")
-    if not access_token:
-        pytest.skip("HUBSPOT_ACCESS_TOKEN not set — skipping integration tests")
+        async def traced_fetch(url, *, method="GET", **kwargs):
+            target = urlsplit(url)
+            assert target.scheme == "https" and target.netloc == "api.hubapi.com", "Unexpected HubSpot API host"
+            if not allow_writes:
+                assert method.upper() == "GET" or (
+                    method.upper() == "POST" and target.path.endswith(("/search", "/batch/read"))
+                ), f"Read-only test blocked {method} {target.path}"
+            response = await sdk_fetch(url, method=method, **kwargs)
+            context.api_responses.append(deepcopy(response.data))
+            return response
 
-    import aiohttp
-
-    api_responses = []
-
-    async def real_fetch(url, *, method="GET", json=None, headers=None, params=None, **kwargs):
-        target = urlsplit(url)
-        assert target.scheme == "https" and target.netloc == "api.hubapi.com", "Unexpected HubSpot API host"
-        if not allow_writes:
-            assert method.upper() == "GET" or (
-                method.upper() == "POST" and target.path.endswith(("/search", "/batch/read"))
-            ), f"Read-only test blocked {method} {target.path}"
-        merged_headers = dict(headers or {})
-        merged_headers["Authorization"] = f"Bearer {access_token}"
-        async with (
-            aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as session,
-            session.request(method, url, json=json, headers=merged_headers, params=params) as resp,
-        ):
-            if resp.status >= 400:
-                raise HTTPError(resp.status, f"HubSpot API returned HTTP {resp.status}")
-            if resp.status == 204:
-                data = {}
-            else:
-                data = await resp.json(content_type=None)
-            api_responses.append(deepcopy(data))
-            return FetchResponse(
-                status=resp.status,
-                headers=dict(resp.headers),
-                data=data,
-            )
-
-    ctx = MagicMock(name="ExecutionContext")
-    ctx.fetch = AsyncMock(side_effect=real_fetch)
-    ctx.api_responses = api_responses
-    ctx.auth = {
-        "auth_type": "PlatformOauth2",
-        "credentials": {"access_token": access_token},
-    }
-    return ctx
+        context.fetch = AsyncMock(side_effect=traced_fetch)
+        yield context
 
 
 @pytest.fixture
@@ -1468,46 +1447,41 @@ class TestUpsertContacts:
 
 @pytest.mark.destructive
 class TestCreateAssociation:
-    async def test_links_unlinked_test_contact_and_company(self, live_context):
-        require_contact_id()
-        require_company_id()
-        batch_read_url = "https://api.hubapi.com/crm/associations/2026-09/contacts/companies/batch/read"
-
-        async def linked_company_ids():
-            # Read every page, so an existing link past the first page isn't mistaken for ours and deleted
-            company_ids, after = set(), None
-            while True:
-                request = {"id": TEST_CONTACT_ID, **({"after": after} if after else {})}
-                response = await live_context.fetch(batch_read_url, method="POST", json={"inputs": [request]})
-                rows = response.data.get("results", [])
-                company_ids.update(str(link["toObjectId"]) for row in rows for link in row.get("to", []))
-                after = next((((row.get("paging") or {}).get("next") or {}).get("after") for row in rows), None)
-                if not after:
-                    return company_ids
-
-        if str(TEST_COMPANY_ID) in await linked_company_ids():
-            pytest.skip("HUBSPOT_TEST_CONTACT_ID is already linked to HUBSPOT_TEST_COMPANY_ID; use an unlinked pair")
-
+    async def test_links_disposable_contact_and_company(self, live_context):
+        context = live_context
+        created = []
         try:
+            for object_type, properties in [
+                ("contacts", {"firstname": "Autohive", "lastname": "Association regression"}),
+                ("companies", {"name": "Autohive disposable association company"}),
+            ]:
+                fixture_response = await context.fetch(
+                    f"{OBJECTS_API_URL}/{object_type}", method="POST", json={"properties": properties}
+                )
+                created.append((object_type, fixture_response.data["id"]))
+            contact_id, company_id = created[0][1], created[1][1]
             result = await hubspot.execute_action(
                 "create_association",
                 {
                     "from_object_type": "contacts",
-                    "from_object_id": TEST_CONTACT_ID,
+                    "from_object_id": contact_id,
                     "to_object_type": "companies",
-                    "to_object_id": TEST_COMPANY_ID,
+                    "to_object_id": company_id,
                 },
-                live_context,
+                context,
             )
+            assert result.type == ResultType.ACTION, result.result
             assert result.result.data["success"] is True
-            assert str(TEST_COMPANY_ID) in await linked_company_ids()
+            linked_response = await context.fetch(f"{OBJECTS_API_URL}/contacts/{contact_id}/associations/companies")
+            assert company_id in {str(row["toObjectId"]) for row in linked_response.data["results"]}
         finally:
-            # Remove only the link this test created
-            await live_context.fetch(
-                f"https://api.hubapi.com/crm/objects/2026-09/contacts/{TEST_CONTACT_ID}/associations/companies/"
-                f"{TEST_COMPANY_ID}",
-                method="DELETE",
-            )
+            failures = []
+            for object_type, record_id in reversed(created):
+                try:
+                    await context.fetch(f"{OBJECTS_API_URL}/{object_type}/{record_id}", method="DELETE")
+                except HTTPError as error:
+                    failures.append(f"{object_type}/{record_id}: HTTP {error.status}")
+            assert not failures, f"Clean up disposable association fixtures: {failures}"
 
 
 class TestGapFollowups:
@@ -1807,33 +1781,10 @@ class TestFundraisingCustomObjectReads:
         assert len(result.result.data["results"]) <= 1
 
 
-@pytest_asyncio.fixture
-async def sdk_live_context(request, env_credentials):
-    """Preserve SDK transport, OAuth and errors; only guard the destination and read-only methods."""
-    allow_writes = request.node.get_closest_marker("destructive") is not None
-    if allow_writes and not request.config.getoption("--run-hubspot-destructive"):
-        pytest.skip("Sandbox writes require --run-hubspot-destructive")
-    token_name = "HUBSPOT_SANDBOX_ACCESS_TOKEN" if allow_writes else "HUBSPOT_ACCESS_TOKEN"
-    token = env_credentials(token_name)
-    if not token:
-        pytest.skip(f"{token_name} not set")
-    async with ExecutionContext(
-        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": token}},
-        request_config={"max_retries": 0, "timeout": 30},
-    ) as context:
-        sdk_fetch = context.fetch
-
-        async def guarded_fetch(url, *, method="GET", **kwargs):
-            target = urlsplit(url)
-            assert target.scheme == "https" and target.netloc == "api.hubapi.com", "Unexpected HubSpot host"
-            if not allow_writes:
-                assert method.upper() == "GET" or (
-                    method.upper() == "POST" and target.path.endswith(("/search", "/batch/read"))
-                ), f"Read-only test blocked {method} {target.path}"
-            return await sdk_fetch(url, method=method, **kwargs)
-
-        context.fetch = guarded_fetch
-        yield context
+@pytest.fixture
+def sdk_live_context(live_context):
+    """Retain the fundraising fixture name while sharing the real SDK safety guard."""
+    return live_context
 
 
 @pytest_asyncio.fixture
@@ -1956,3 +1907,170 @@ class TestFundraisingSandboxWrites:
             assert response.data["properties"][config["text_property"]] == value
         assert ids[0] == ids[1]
         assert ids[2] != ids[0]
+
+
+class TestRemainingActionCoverage:
+    """Permanent read regressions for actions previously covered only by manual probes."""
+
+    async def test_current_user_resolves_real_owner_with_connection_metadata(self, live_context, env_credentials):
+        owner_id = env_credentials("HUBSPOT_TEST_OWNER_ID")
+        if not owner_id:
+            pytest.skip("HUBSPOT_TEST_OWNER_ID not set")
+        owner = await hubspot.execute_action("get_owner", {"owner_id": owner_id}, live_context)
+        assert owner.type == ResultType.ACTION, owner.result
+        email = owner.result.data["owner"]["email"]
+        # Supply the metadata contract directly; this test deliberately does not install an OAuth app.
+        live_context.metadata.update({"connected_user": email})
+        result = await hubspot.execute_action("get_current_user", {}, live_context)
+        assert result.type == ResultType.ACTION, result.result
+        assert result.result.data["owner"]["id"] == owner_id
+        assert result.result.data["email"] == email
+
+    async def test_recent_deals_returns_seeded_records(self, live_context):
+        result = await hubspot.execute_action("get_recent_deals", {"limit": 5}, live_context)
+        assert result.type == ResultType.ACTION, result.result
+        assert result.result.data["deals"]["results"], "Seed donation deals before running the complete suite"
+
+    @pytest.mark.parametrize("action", ["get_campaigns", "get_campaign", "get_campaign_performance"])
+    async def test_campaign_reads(self, live_context, env_credentials, action):
+        campaign_id = env_credentials("HUBSPOT_TEST_CAMPAIGN_ID")
+        if not campaign_id:
+            pytest.skip("HUBSPOT_TEST_CAMPAIGN_ID not set")
+        inputs = {"limit": 100} if action == "get_campaigns" else {"campaign_id": campaign_id}
+        result = await hubspot.execute_action(action, inputs, live_context)
+        assert result.type == ResultType.ACTION, result.result
+        data = result.result.data
+        if action == "get_campaigns":
+            assert any(row["id"] == campaign_id for row in data["campaigns"])
+        elif action == "get_campaign":
+            assert data["campaign"]["id"] == campaign_id and data["campaign"]["name"]
+        else:
+            assert data["campaign_id"] == campaign_id
+            assert any(group["assets"] for group in data["assets"].values()), "Attach campaign assets to the fixture"
+            assert all("totals" in group for group in data["assets"].values())
+
+    @pytest.mark.parametrize("asset_type", ["LANDING_PAGE", "MARKETING_EMAIL", "FORM", "BLOG_POST"])
+    async def test_each_campaign_asset_type(self, live_context, env_credentials, asset_type):
+        campaign_id = env_credentials("HUBSPOT_TEST_CAMPAIGN_ID")
+        if not campaign_id:
+            pytest.skip("HUBSPOT_TEST_CAMPAIGN_ID not set")
+        result = await hubspot.execute_action(
+            "get_campaign_assets", {"campaign_id": campaign_id, "asset_type": asset_type}, live_context
+        )
+        assert result.type == ResultType.ACTION, result.result
+        assets = result.result.data["assets"]
+        assert assets, f"Attach a {asset_type} asset to the campaign fixture"
+        assert all(asset["id"] for asset in assets)
+
+    async def test_marketing_emails_include_fixture(self, live_context, env_credentials):
+        email_id = env_credentials("HUBSPOT_TEST_MARKETING_EMAIL_ID")
+        if not email_id:
+            pytest.skip("HUBSPOT_TEST_MARKETING_EMAIL_ID not set")
+        result = await hubspot.execute_action("get_marketing_emails", {"limit": 100}, live_context)
+        assert result.type == ResultType.ACTION, result.result
+        assert any(str(email["id"]) == email_id for email in result.result.data["emails"])
+
+    async def test_call_transcript_contains_utterances(self, live_context, env_credentials):
+        transcript_id = env_credentials("HUBSPOT_TEST_TRANSCRIPT_ID")
+        if not transcript_id:
+            pytest.skip("HUBSPOT_TEST_TRANSCRIPT_ID not set")
+        result = await hubspot.execute_action("get_call_transcript", {"transcript_id": transcript_id}, live_context)
+        assert result.type == ResultType.ACTION, result.result
+        data = result.result.data
+        assert data["transcript_id"] == transcript_id
+        assert data["utterances"] and data["total_utterances"] == len(data["utterances"])
+        assert all(utterance["text"] and utterance["speaker"] for utterance in data["utterances"])
+
+    async def test_merge_is_explicitly_unsupported_without_provider_write(self, live_context):
+        result = await hubspot.execute_action(
+            "merge_leads", {"primary_lead_id": "1", "lead_id_to_merge": "2"}, live_context
+        )
+        assert result.type == ResultType.ACTION_ERROR
+        assert "does not support merging Lead records" in result.result.message
+        live_context.fetch.assert_not_awaited()
+
+
+@pytest.mark.skipif(os.environ.get("HUBSPOT_RUN_LEAD_TESTS") != "1", reason="Requires a Lead-enabled test account")
+@pytest.mark.destructive
+class TestBatchLeadLifecycle:
+    @pytest.mark.parametrize("archive_action", ["batch_archive_leads", "batch_delete_leads"])
+    async def test_batch_create_update_read_and_archive(self, live_context, archive_action):
+        context = live_context
+        created_contacts, created_leads = [], []
+        try:
+            for index in range(2):
+                contact_response = await context.fetch(
+                    f"{OBJECTS_API_URL}/contacts",
+                    method="POST",
+                    json={"properties": {"firstname": "Autohive", "lastname": f"Batch Lead regression {index}"}},
+                )
+                created_contacts.append(contact_response.data["id"])
+            result = await hubspot.execute_action(
+                "batch_create_leads",
+                {
+                    "leads": [
+                        {"name": f"Autohive batch test {index}", "contact_id": contact_id}
+                        for index, contact_id in enumerate(created_contacts)
+                    ]
+                },
+                context,
+            )
+            assert result.type == ResultType.ACTION, result.result
+            payload = result.result.data
+            created_leads.extend(row["id"] for row in payload.get("results", []))
+            assert not payload.get("errors") and len(created_leads) == 2
+            updated = await hubspot.execute_action(
+                "batch_update_leads",
+                {
+                    "leads": [
+                        {"lead_id": lead_id, "properties": {"hs_lead_name": "Autohive batch test updated"}}
+                        for lead_id in created_leads
+                    ]
+                },
+                context,
+            )
+            assert updated.type == ResultType.ACTION, updated.result
+            assert not updated.result.data.get("errors")
+            for lead_id in created_leads:
+                read = await hubspot.execute_action(
+                    "get_lead", {"lead_id": lead_id, "properties": ["hs_lead_name"]}, context
+                )
+                assert read.type == ResultType.ACTION, read.result
+                assert read.result.data["lead"]["properties"]["hs_lead_name"] == "Autohive batch test updated"
+            archived = await hubspot.execute_action(archive_action, {"lead_ids": created_leads}, context)
+            assert archived.type == ResultType.ACTION and archived.result.data["archived"] is True
+            for lead_id in created_leads:
+                read = await hubspot.execute_action("get_lead", {"lead_id": lead_id, "archived": True}, context)
+                assert read.type == ResultType.ACTION and read.result.data["lead"]["archived"] is True
+        finally:
+            failures = []
+            for object_type, ids in [("leads", created_leads), ("contacts", created_contacts)]:
+                for record_id in ids:
+                    try:
+                        await context.fetch(f"{OBJECTS_API_URL}/{object_type}/{record_id}", method="DELETE")
+                    except HTTPError as error:
+                        failures.append(f"{object_type}/{record_id}: HTTP {error.status}")
+            assert not failures, f"Clean up disposable batch fixtures: {failures}"
+
+    async def test_archive_single_lead(self, live_context):
+        context = live_context
+        contact_response = await context.fetch(
+            f"{OBJECTS_API_URL}/contacts",
+            method="POST",
+            json={"properties": {"firstname": "Autohive", "lastname": "Archive Lead regression"}},
+        )
+        contact_id, lead_id = contact_response.data["id"], None
+        try:
+            created = await hubspot.execute_action(
+                "create_lead", {"name": "Autohive archive test", "contact_id": contact_id}, context
+            )
+            assert created.type == ResultType.ACTION, created.result
+            lead_id = created.result.data["lead"]["id"]
+            archived = await hubspot.execute_action("archive_lead", {"lead_id": lead_id}, context)
+            assert archived.type == ResultType.ACTION and archived.result.data["archived"] is True
+            read = await hubspot.execute_action("get_lead", {"lead_id": lead_id, "archived": True}, context)
+            assert read.type == ResultType.ACTION and read.result.data["lead"]["archived"] is True
+        finally:
+            if lead_id:
+                await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}", method="DELETE")
+            await context.fetch(f"{OBJECTS_API_URL}/contacts/{contact_id}", method="DELETE")
