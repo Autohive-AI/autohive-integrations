@@ -96,8 +96,13 @@ def api_error(status, response_data=None, sensitive_values=(), destination=""):
     return ActionError(message=message)
 
 
+def api_environment(context):
+    """Normal connections use production; only the test harness opts into sandbox."""
+    return "sandbox" if context.metadata.get("trademe_jobs_sandbox") is True else "production"
+
+
 def action_result(context, *, data):
-    environment = context.auth["credentials"].get("environment", "sandbox").strip().lower()
+    environment = api_environment(context)
     return ActionResult(data={**data, "connection": {"environment": environment, "api_host": API_HOSTS[environment]}})
 
 
@@ -111,9 +116,7 @@ def request_values(value):
 
 async def request(context: ExecutionContext, path, *, method="GET", params=None, body=None, collection=False):
     credentials = context.auth["credentials"]
-    environment = credentials.get("environment", "sandbox").strip().lower()
-    if environment not in API_HOSTS:
-        return ActionError(message="Environment must be sandbox or production.")
+    environment = api_environment(context)
     fields = ("consumer_key", "consumer_secret", "access_token", "access_token_secret")
     if any(not credentials.get(field) for field in fields):
         return ActionError(message="Supply consumer key, consumer secret, access token and access token secret.")

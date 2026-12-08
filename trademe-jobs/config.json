@@ -1,7 +1,7 @@
 {
   "name": "Trade Me Jobs",
   "display_name": "Trade Me Jobs",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Read employer-owned Trade Me Jobs positions, set up a Jobs company and validate position requests without saving or publishing.",
   "entry_point": "trademe_jobs.py",
   "supports_billing": false,
@@ -16,35 +16,28 @@
           "minLength": 1,
           "format": "password",
           "label": "Consumer key",
-          "help_text": "Use the consumer key for the selected Trade Me environment."
+          "help_text": "Use the consumer key from your approved production Trade Me application/account."
         },
         "consumer_secret": {
           "type": "string",
           "minLength": 1,
           "format": "password",
           "label": "Consumer secret",
-          "help_text": "Use the consumer secret for the selected Trade Me environment."
+          "help_text": "Use the consumer secret from your approved production Trade Me application/account."
         },
         "access_token": {
           "type": "string",
           "minLength": 1,
           "format": "password",
           "label": "Access token",
-          "help_text": "Use the access token for the selected Trade Me environment."
+          "help_text": "Use the access token from your approved production Trade Me application/account."
         },
         "access_token_secret": {
           "type": "string",
           "minLength": 1,
           "format": "password",
           "label": "Access token secret",
-          "help_text": "Use the access token secret for the selected Trade Me environment."
-        },
-        "environment": {
-          "type": "string",
-          "pattern": "^(?:[sS][aA][nN][dD][bB][oO][xX]|[pP][rR][oO][dD][uU][cC][tT][iI][oO][nN])$",
-          "default": "sandbox",
-          "label": "Environment",
-          "help_text": "Enter sandbox or production in any letter case. Sandbox is the default. Production requires a separately approved application and credentials."
+          "help_text": "Use the access token secret from your approved production Trade Me application/account."
         }
       },
       "required": [

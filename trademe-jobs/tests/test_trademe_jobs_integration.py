@@ -14,8 +14,10 @@ async def live_context(env_credentials):
     credentials = {field: env_credentials(f"TRADEME_JOBS_{field.upper()}") for field in fields}
     if not all(credentials.values()):
         pytest.skip("Run trademe-jobs/tests/authorize_sandbox.py to save sandbox credentials first.")
-    credentials["environment"] = "sandbox"
-    async with ExecutionContext(auth={"auth_type": "Custom", "credentials": credentials}) as context:
+    async with ExecutionContext(
+        auth={"auth_type": "Custom", "credentials": credentials},
+        metadata={"trademe_jobs_sandbox": True},
+    ) as context:
         yield context
 
 

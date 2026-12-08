@@ -430,7 +430,7 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 ### Trade Me Jobs
 
-[trademe-jobs](trademe-jobs): Employer company setup, position reads, job catalogue lookups and validation-only requests with bring-your-own OAuth 1.0a custom authentication. Nine actions; position validation always uses dry-run mode. Defaults to sandbox and does not save or publish job ads.
+[trademe-jobs](trademe-jobs): Employer company setup, position reads, job catalogue lookups and validation-only requests with bring-your-own OAuth 1.0a custom authentication. Nine actions; position validation always uses dry-run mode. Uses production for customer connections; live tests are pinned to sandbox. Does not save or publish job ads.
 
 ### Toggl Track
 

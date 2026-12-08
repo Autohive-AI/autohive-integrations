@@ -22,7 +22,7 @@ def test_deep_error_details_are_bounded():
     assert validation_details(value) == ""
 
 
-@pytest.mark.parametrize("change", [{"environment": "other"}, {"consumer_key": ""}])
+@pytest.mark.parametrize("change", [{"consumer_key": ""}])
 async def test_request_guard_does_not_send_invalid_connection(mock_context, change):
     mock_context.auth["credentials"].update(change)
     result = await request(mock_context, "Jobs/Companies")

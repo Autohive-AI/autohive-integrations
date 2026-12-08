@@ -9,11 +9,19 @@ job-listing integration.
 
 ## Setup and authentication
 
-Connect using custom OAuth 1.0a authentication: consumer_key, consumer_secret, access_token, access_token_secret and
-environment. For these tests enter sandbox. The local ignored `.env` contains the
-four corresponding TRADEME_JOBS_* credentials. Do not include them in uploads.
+Connect using custom OAuth 1.0a authentication with four production credentials:
+consumer_key, consumer_secret, access_token and access_token_secret. There is no
+Environment field. Normal Autohive connections always use https://api.trademe.co.nz.
+Use credentials from an approved production application and authorised member.
+Existing sandbox credentials must be replaced before using a normal connection;
+any old stored environment field is ignored.
+
+Automated live tests use the four TRADEME_JOBS_* sandbox credentials and explicitly
+set internal ExecutionContext metadata `trademe_jobs_sandbox=True`. That test-only
+flag selects https://api.tmsandbox.co.nz; it is not a customer auth or action input.
+Tests never infer routing from credentials, machine environment or a global setting.
+The local PIN helper still provisions sandbox credentials for those tests only.
 Install the SDK dependency from requirements.txt; deployment bundles must include runtime dependencies.
-Production requires separately approved production application and member credentials.
 
 ## Actions
 
@@ -65,7 +73,7 @@ This is not complete-ad validation: Descriptions.Type remains unconfirmed.
 
 ## Verification
 
-70 mocked tests pass, with 100% statement coverage of the integration module. Live sandbox checks passed for list_positions,
+73 mocked tests pass, with 100% statement coverage of the integration module. Live sandbox checks passed for list_positions,
 list_companies, get_job_listing_options, get_job_categories, get_job_locations,
 list_position_packages and the corrected rich validate_position request.
 Create Company succeeded during sandbox testing; subsequent calls
@@ -83,7 +91,7 @@ hiveup test trademe-jobs
 
 ## Safe test workflow
 
-Using the sandbox connection, run List Companies, List Positions, Get Job Listing
+In the sandbox live-test harness, run List Companies, List Positions, Get Job Listing
 Options, Get Job Categories, Get Job Locations and List Position Packages. Confirm
 each response reports connection.environment=sandbox. Run Get Position only if a
 position exists. Validate Position with title "Autohive sandbox test" and optionally
@@ -101,8 +109,8 @@ Jobs support: api-jobs@trademe.co.nz.
 
 ## Requirements and authentication setup
 
-Python 3.13+ and autohive-integrations-sdk~=2.1.0 are required. Register an application
-for the selected Trade Me environment. For the optional local PIN helper select
+Python 3.13+ and autohive-integrations-sdk~=2.1.0 are required. Register an approved production application for customer connections.
+Register a separate sandbox application for the live-test harness. For the optional local PIN helper select
 Client, then run `python trademe-jobs/tests/authorize_sandbox.py`. The helper requests
 MyTradeMeRead and MyTradeMeWrite and saves TRADEME_JOBS_* credentials in the ignored
 repository-root .env. Alternatively use the official token generator. Never supply

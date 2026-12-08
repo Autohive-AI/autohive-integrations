@@ -46,8 +46,7 @@ async def test_pagination_filters_preserve_false(mock_context):
     mock_context.fetch.assert_awaited_once()
 
 
-async def test_sandbox_default(mock_context):
-    del mock_context.auth["credentials"]["environment"]
+async def test_explicit_test_harness_sandbox(mock_context):
     mock_context.fetch.return_value = response({"PositionId": 12})
     result = await trademe_jobs.execute_action("get_position", {"position_id": 12}, mock_context)
     assert result.type == ResultType.ACTION
@@ -55,11 +54,24 @@ async def test_sandbox_default(mock_context):
     assert mock_context.fetch.call_args.args[0] == "https://api.tmsandbox.co.nz/v1/Jobs/Positions/12.json"
 
 
-async def test_explicit_production(mock_context):
-    mock_context.auth["credentials"]["environment"] = "Production"
+async def test_normal_connection_defaults_to_production(mock_context):
+    mock_context.metadata = {}
     mock_context.fetch.return_value = response({"PositionId": 12})
     await trademe_jobs.execute_action("get_position", {"position_id": 12}, mock_context)
     assert mock_context.fetch.call_args.args[0].startswith("https://api.trademe.co.nz/")
+
+
+@pytest.mark.parametrize("test_flag", [None, False, "true", True])
+async def test_routing_ignores_legacy_auth_environment(mock_context, test_flag):
+    mock_context.auth["credentials"]["environment"] = "sandbox"
+    mock_context.metadata = {} if test_flag is None else {"trademe_jobs_sandbox": test_flag}
+    mock_context.fetch.return_value = response({"PositionId": 12})
+    result = await trademe_jobs.execute_action("get_position", {"position_id": 12}, mock_context)
+    assert result.type == ResultType.ACTION
+    expected = "sandbox" if test_flag is True else "production"
+    host = "https://api.tmsandbox.co.nz" if expected == "sandbox" else "https://api.trademe.co.nz"
+    assert mock_context.fetch.call_args.args[0] == f"{host}/v1/Jobs/Positions/12.json"
+    assert result.result.data["connection"] == {"environment": expected, "api_host": host}
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
