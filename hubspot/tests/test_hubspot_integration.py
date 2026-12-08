@@ -1652,6 +1652,77 @@ async def test_update_meeting_activity(live_context):
     reason="Set HUBSPOT_RUN_LEAD_TESTS=1 only for a dedicated Lead-enabled test account",
 )
 class TestLeadCleanup:
+    @pytest.mark.destructive
+    async def test_removes_company_link_and_preserves_lead_and_primary_contact(self, sdk_live_context):
+        context = sdk_live_context
+        sandbox_details_response = await context.fetch("https://api.hubapi.com/account-info/v3/details")
+        assert sandbox_details_response.data["accountType"] == "DEVELOPER_TEST", "Use a developer test account"
+        created = []
+        try:
+            for object_type, properties in [
+                ("contacts", {"firstname": "Autohive", "lastname": "Lead association regression"}),
+                ("companies", {"name": "Autohive disposable lead association company"}),
+            ]:
+                response = await context.fetch(
+                    f"{OBJECTS_API_URL}/{object_type}", method="POST", json={"properties": properties}
+                )
+                created.append((object_type, response.data["id"]))
+            contact_id, company_id = created[0][1], created[1][1]
+            lead = await hubspot.execute_action(
+                "create_lead", {"name": "Autohive association regression", "contact_id": contact_id}, context
+            )
+            assert lead.type == ResultType.ACTION, lead.result
+            lead_id = lead.result.data["lead"]["id"]
+            created.append(("leads", lead_id))
+            linked = await hubspot.execute_action(
+                "create_association",
+                {
+                    "from_object_type": "leads",
+                    "from_object_id": lead_id,
+                    "to_object_type": "companies",
+                    "to_object_id": company_id,
+                },
+                context,
+            )
+            assert linked.type == ResultType.ACTION, linked.result
+            company_links_before_response = await context.fetch(
+                f"{OBJECTS_API_URL}/leads/{lead_id}/associations/companies"
+            )
+            assert str(company_id) in {
+                str(link["toObjectId"]) for link in company_links_before_response.data["results"]
+            }
+            labels = await hubspot.execute_action(
+                "get_association_labels", {"from_object_type": "leads", "to_object_type": "companies"}, context
+            )
+            assert labels.type == ResultType.ACTION, labels.result
+            selected = next(label for label in labels.result.data["labels"] if label["label"] is None)
+            removed = await hubspot.execute_action(
+                "remove_lead_association",
+                {
+                    "lead_id": lead_id,
+                    "to_object_type": "companies",
+                    "to_object_id": company_id,
+                    "association_type_id": selected["typeId"],
+                },
+                context,
+            )
+            assert removed.type == ResultType.ACTION, removed.result
+            assert removed.result.data["removed"] is True
+            company_links = await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}/associations/companies")
+            assert str(company_id) not in {str(link["toObjectId"]) for link in company_links.data["results"]}
+            contact_links = await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}/associations/contacts")
+            assert str(contact_id) in {str(link["toObjectId"]) for link in contact_links.data["results"]}
+            lead_response = await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}")
+            assert lead_response.data["archived"] is False
+        finally:
+            failures = []
+            for object_type, record_id in reversed(created):
+                try:
+                    await context.fetch(f"{OBJECTS_API_URL}/{object_type}/{record_id}", method="DELETE")
+                except HTTPError as error:
+                    failures.append(f"{object_type}/{record_id}: HTTP {error.status}")
+            assert not failures, f"Clean up disposable sandbox records: {failures}"
+
     async def test_reads_leads(self, live_context):
         result = await hubspot.execute_action("list_leads", {"limit": 1}, live_context)
         assert result.type == ResultType.ACTION, result.result

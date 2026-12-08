@@ -180,9 +180,9 @@ This integration provides comprehensive actions covering complete CRUD operation
 | `create_lead` | Creates a Lead from a name, an existing contact ID and optional properties. |
 | `update_lead` | Updates the supplied properties on one Lead. |
 | `delete_lead`, `archive_lead` | Moves a Lead to HubSpot's recycling bin. |
-| `merge_leads` | Merges a secondary Lead into a primary Lead. Use the ID in the returned record for future requests. |
+| `merge_leads` | Unsupported by HubSpot. Retained for compatibility; returns a clear error without making an API request. Update or archive duplicate Leads instead. |
 | `batch_create_leads`, `batch_update_leads`, `batch_delete_leads`, `batch_archive_leads` | Creates, updates or archives up to 100 Leads. Batch create and update return HubSpot's results and any per-record errors. |
-| `remove_lead_association` | Removes a specified association type between a Lead and a linked record. Removing the last primary association deletes the Lead in HubSpot. |
+| `remove_lead_association` | Removes only the specified association type using the [association label removal API](https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide#remove-associations-with-specific-labels). Other labels remain unless the default unlabeled type is removed. Removing the last primary association deletes the Lead in HubSpot. |
 
 Live Lead cleanup tests skip by default. With a dedicated Lead-enabled test account,
 set `HUBSPOT_RUN_LEAD_TESTS=1` and run
