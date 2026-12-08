@@ -1,7 +1,7 @@
 {
   "name": "Microsoft Excel",
   "display_name": "Microsoft Excel",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "entry_point": "microsoft_excel.py",
   "description": "Read, write, and manipulate Excel workbooks stored in OneDrive/SharePoint via Microsoft Graph API.",
   "auth": {
@@ -10,23 +10,28 @@
     "scopes": [
       "Files.Read",
       "Files.ReadWrite",
+      "Files.ReadWrite.All",
       "offline_access"
     ]
   },
   "actions": {
     "excel_list_workbooks": {
       "display_name": "List Excel Workbooks",
-      "description": "Find accessible Excel workbooks in OneDrive/SharePoint. Supports filtering by name.",
+      "description": "Find accessible Excel workbook files in OneDrive/SharePoint. Supports filtering by name.",
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive to browse. Omit for the connected user's OneDrive."
+          },
           "name_contains": {
             "type": "string",
             "description": "Filter workbooks whose name contains this string."
           },
           "folder_path": {
             "type": "string",
-            "description": "Folder path to search in (default: root)."
+            "description": "Folder path relative to the selected drive root (default: root). Lists direct children only."
           },
           "page_size": {
             "type": "integer",
@@ -42,11 +47,9 @@
         "type": "object",
         "properties": {
           "workbooks": { "type": "array", "items": { "type": "object" } },
-          "next_page_token": { "type": "string" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "next_page_token": { "type": "string" }
         },
-        "required": ["workbooks", "result"]
+        "required": ["workbooks"]
       }
     },
     "excel_get_workbook": {
@@ -55,6 +58,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -68,11 +75,9 @@
           "workbook": { "type": "object" },
           "worksheets": { "type": "array", "items": { "type": "object" } },
           "tables": { "type": "array", "items": { "type": "object" } },
-          "named_ranges": { "type": "array", "items": { "type": "object" } },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "named_ranges": { "type": "array", "items": { "type": "object" } }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_list_worksheets": {
@@ -81,6 +86,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -91,11 +100,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "worksheets": { "type": "array", "items": { "type": "object" } },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "worksheets": { "type": "array", "items": { "type": "object" } }
         },
-        "required": ["worksheets", "result"]
+        "required": ["worksheets"]
       }
     },
     "excel_read_range": {
@@ -104,6 +111,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -132,11 +143,9 @@
           "formulas": { "type": "array", "items": { "type": "array" } },
           "number_format": { "type": "array", "items": { "type": "array" } },
           "row_count": { "type": "integer" },
-          "column_count": { "type": "integer" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "column_count": { "type": "integer" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_write_range": {
@@ -145,6 +154,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -174,11 +187,9 @@
           "updated_range": { "type": "string" },
           "updated_rows": { "type": "integer" },
           "updated_columns": { "type": "integer" },
-          "updated_cells": { "type": "integer" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "updated_cells": { "type": "integer" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_list_tables": {
@@ -187,6 +198,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -201,11 +216,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "tables": { "type": "array", "items": { "type": "object" } },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "tables": { "type": "array", "items": { "type": "object" } }
         },
-        "required": ["tables", "result"]
+        "required": ["tables"]
       }
     },
     "excel_get_table_data": {
@@ -214,6 +227,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -247,11 +264,9 @@
         "properties": {
           "headers": { "type": "array", "items": { "type": "string" } },
           "rows": { "type": "array", "items": { "type": "object" } },
-          "total_rows": { "type": "integer" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "total_rows": { "type": "integer" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_add_table_row": {
@@ -260,6 +275,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -287,11 +306,9 @@
         "type": "object",
         "properties": {
           "added_rows": { "type": "integer" },
-          "table_range": { "type": "string" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "table_range": { "type": "string" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_get_used_range": {
@@ -300,6 +317,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -325,11 +346,9 @@
           "range": { "type": "string" },
           "row_count": { "type": "integer" },
           "column_count": { "type": "integer" },
-          "values": { "type": "array", "items": { "type": "array" } },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "values": { "type": "array", "items": { "type": "array" } }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_create_worksheet": {
@@ -338,6 +357,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -352,11 +375,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "worksheet": { "type": "object" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "worksheet": { "type": "object" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_delete_worksheet": {
@@ -365,6 +386,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -379,11 +404,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "deleted": { "type": "boolean" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "deleted": { "type": "boolean" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_create_table": {
@@ -392,6 +415,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -414,11 +441,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "table": { "type": "object" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "table": { "type": "object" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_update_table_row": {
@@ -427,6 +452,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -450,11 +479,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "updated_row": { "type": "object" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "updated_row": { "type": "object" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_delete_table_row": {
@@ -463,6 +490,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -481,11 +512,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "deleted": { "type": "boolean" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "deleted": { "type": "boolean" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_sort_range": {
@@ -494,6 +523,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -527,11 +560,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "sorted": { "type": "boolean" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "sorted": { "type": "boolean" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_apply_filter": {
@@ -540,6 +571,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -562,11 +597,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "filtered": { "type": "boolean" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "filtered": { "type": "boolean" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_clear_filter": {
@@ -575,6 +608,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -589,11 +626,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "cleared": { "type": "boolean" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "cleared": { "type": "boolean" }
         },
-        "required": ["result"]
+        "required": []
       }
     },
     "excel_format_range": {
@@ -602,6 +637,10 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "drive_id": {
+            "type": "string",
+            "description": "Drive ID of the SharePoint document library or OneDrive containing the workbook. Omit for the connected user's OneDrive."
+          },
           "workbook_id": {
             "type": "string",
             "description": "The drive item ID of the workbook."
@@ -624,11 +663,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "formatted": { "type": "boolean" },
-          "result": { "type": "boolean" },
-          "error": { "type": "string" }
+          "formatted": { "type": "boolean" }
         },
-        "required": ["result"]
+        "required": []
       }
     }
   }
