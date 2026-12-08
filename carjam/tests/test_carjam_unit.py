@@ -106,8 +106,10 @@ class TestGetVehicle:
         data.update(
             {
                 "ppsr": [{"count": 1}],
+                "ppsr_details": [{"reference": "test-reference"}],
                 "money_owing": {"match": "U"},
                 "irh": [],
+                "hirh": {},
                 "warnings": [],
                 "motfuel": {},
                 "flood": [],
@@ -130,6 +132,7 @@ class TestGetVehicle:
         )
         assert result.type == ResultType.ACTION
         assert result.result.data["vehicle_data"]["money_owing"]["match"] == "U"
+        assert result.result.data["vehicle_data"] == data
         assert result.result.data["environment"] == "test"
         call = mock_context.fetch.call_args
         assert call.args == ("https://test.carjam.co.nz/api/car/",)
