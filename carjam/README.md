@@ -164,6 +164,12 @@ Set these variables in an uncommitted root `.env`; blank templates are in root `
 - `CARJAM_TEST_API_KEY`: key from an approved **test** Development Connection.
 - `CARJAM_TEST_PLATE`: plate from `https://test.carjam.co.nz/?testplates=1`.
 
+TeamCity reads both values through the `ah:secret` markers in `tests/teamcity.env`.
+The SSM paths are `/integration-testing/carjam/CARJAM_TEST_API_KEY` and
+`/integration-testing/carjam/CARJAM_TEST_PLATE` in management `us-east-1`.
+[Infra PR #430](https://github.com/Autohive-AI/autohive_infra/pull/430) adds placeholder parameters.
+After deployment, replace both placeholders in SSM with free test-environment values before running the vehicle tests.
+
 The public production status test needs no real credential and makes no paid query.
 Vehicle tests always use the free test host and skip if credentials or a test plate are absent.
 Offline tests use synthetic data based on documented field names; no live vehicle results are stored as fixtures.
