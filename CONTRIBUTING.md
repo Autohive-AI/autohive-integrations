@@ -274,7 +274,7 @@ See the SDK's [Integration Structure Reference](https://github.com/autohive-ai/i
 
 ## Pull Request Process
 
-1. **Create a branch** following `<type>/<issue-number>/<short-description>` (for example, `feat/42/my-integration`)
+1. **Create a branch** following `<type>/<short-description>` (for example, `feat/my-integration`); a GitHub issue is not required
 2. **Add your integration** following the structure in the SDK docs
 3. **Read and follow the [Integration Engineering Charter](integration-engineering-charter.md)**
 4. **Run validation locally** before pushing
