@@ -124,3 +124,10 @@ Tests are pinned to sandbox. Create Company is excluded from automated live test
 because it changes persistent account setup and the documented API has no matching
 company-delete operation. It was tested manually in the sandbox. Get Position needs
 a pre-existing accessible position and skips when none exist.
+
+## CI secrets
+
+`tests/teamcity.env` uses `ah:secret` for the four TRADEME_JOBS_* credentials.
+Configure those exact variable names in the CI secret store for `trademe-jobs`,
+using sandbox credentials. CI live tests are pinned to the sandbox. The markers
+contain no real credentials and do not use a CI Autohive connection lookup.
