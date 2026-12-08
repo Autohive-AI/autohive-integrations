@@ -1,6 +1,7 @@
 """CarJam vehicle queries and service availability."""
 
 import asyncio
+import re
 from pathlib import Path
 from typing import Any
 
@@ -52,19 +53,42 @@ def provider_error(body: dict[str, Any], environment: str) -> ActionError | None
         return ActionError(message="CarJam rejected the API key. Check the key and selected environment.")
     if body.get("scode") == "err-too-many-requests":
         return ActionError(message="CarJam rate limit reached. Wait at least 2 seconds before trying again.")
-    if body.get("scode") == "err-motochek-plate-or-vin-not-found":
+    if missing_vehicle(body):
         return vehicle_not_found(environment)
     if body.get("scode") or "code" in body or has_error or body.get("class") in ("apperror", "wterror"):
         return ActionError(message="CarJam rejected the request. Check your API access, account balance and usage cap.")
     return None
 
 
+def missing_vehicle(body: dict[str, Any]) -> bool:
+    """Recognise missing vehicles without exposing provider text or guessing from generic errors."""
+    code = body.get("scode")
+    if code in ("err-invalid-api-key", "err-too-many-requests"):
+        return False
+    if code == "err-motochek-plate-or-vin-not-found":
+        return True
+    message = body.get("message")
+    return (
+        isinstance(message, str)
+        and re.fullmatch(
+            r"(?:plate(?: or vin)?|vin|vehicle)(?:\s+['\"]?[a-z0-9-]{1,20}['\"]?)?\s+"
+            r"(?:does not exist|(?:was )?not found)[.!]?",
+            message.strip(),
+            re.IGNORECASE,
+        )
+        is not None
+    )
+
+
 def vehicle_not_found(environment: str) -> ActionError:
     if environment == "test":
         return ActionError(
-            message="CarJam did not find the plate or VIN in its test data. Use a plate from CarJam's test plates list."
+            message="No vehicle was found for the supplied plate or VIN in CarJam's test data. "
+            "Use a plate from CarJam's test plates list."
         )
-    return ActionError(message="CarJam did not find the plate or VIN. A vehicle-not-found charge may apply.")
+    return ActionError(
+        message="No vehicle was found for the supplied plate or VIN. A vehicle-not-found charge may apply."
+    )
 
 
 def vehicle_error(message: str, environment: str) -> ActionError:
@@ -76,6 +100,11 @@ def vehicle_error(message: str, environment: str) -> ActionError:
 
 def http_error(error: HTTPError, environment: str) -> ActionError:
     """Use status numbers only; SDK exception text and headers may contain personal data."""
+    body = error.response_data
+    if isinstance(body, dict):
+        body = body.get("error", body)
+    if isinstance(body, dict) and missing_vehicle(body):
+        return vehicle_not_found(environment)
     if error.status == 401:
         return ActionError(message="CarJam authentication failed. Check the API key and selected environment.")
     if error.status == 403:

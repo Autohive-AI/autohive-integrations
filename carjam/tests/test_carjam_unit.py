@@ -63,6 +63,43 @@ class TestGetVehicle:
             "fws": "0",
         }
 
+    @pytest.mark.parametrize(
+        "message",
+        ["Plate ABC123 does not exist.", "Vehicle not found", "Plate or VIN not found.", "VIN 'ABC123' was not found!"],
+    )
+    @pytest.mark.parametrize("status", [200, 400])
+    async def test_missing_vehicle_message_without_recognised_code(self, mock_context, message, status):
+        body = {"code": -1, "class": "apperror", "message": message}
+        if status == 200:
+            mock_context.fetch.return_value = FetchResponse(200, {}, body)
+        else:
+            mock_context.fetch.side_effect = HTTPError(status, "private request URL", body)
+        result = await carjam.execute_action("get_vehicle", {"plate": "ABC123"}, mock_context)
+        assert result.type == ResultType.ACTION_ERROR
+        assert result.result.message == (
+            "No vehicle was found for the supplied plate or VIN. A vehicle-not-found charge may apply."
+        )
+        mock_context.fetch.assert_awaited_once()
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"code": -1, "message": "API key not found"},
+            {"code": -1, "message": "SYNTHETIC_PRIVATE_FIELD"},
+            {"code": -1, "message": {"error": "Vehicle not found"}},
+            {"code": -1, "scode": "err-invalid-api-key", "message": "Vehicle not found"},
+        ],
+    )
+    async def test_other_provider_errors_are_not_reported_as_missing_vehicles(self, mock_context, body):
+        mock_context.fetch.return_value = FetchResponse(200, {}, body)
+        result = await carjam.execute_action("get_vehicle", {"plate": "ABC123"}, mock_context)
+        assert result.type == ResultType.ACTION_ERROR
+        assert "No vehicle was found" not in result.result.message
+        assert "SYNTHETIC_PRIVATE_FIELD" not in result.result.message
+        if body.get("scode") == "err-invalid-api-key":
+            assert "rejected the API key" in result.result.message
+        mock_context.fetch.assert_awaited_once()
+
     async def test_test_environment_and_all_options(self, mock_context):
         mock_context.auth["credentials"]["environment"] = "test"
         data = deepcopy(VEHICLE)
@@ -143,22 +180,28 @@ class TestGetVehicle:
         mock_context.fetch.assert_not_awaited()
 
     @pytest.mark.parametrize("environment", ["test", "production"])
-    async def test_provider_plate_not_found_is_not_an_account_error(self, mock_context, environment):
+    @pytest.mark.parametrize("status", [200, 400, 401, 404])
+    @pytest.mark.parametrize("nested", [False, True])
+    async def test_provider_plate_not_found_is_not_an_account_error(self, mock_context, environment, status, nested):
         mock_context.auth["credentials"]["environment"] = environment
-        mock_context.fetch.return_value = FetchResponse(
-            200,
-            {},
-            {
-                "code": -1,
-                "scode": "err-motochek-plate-or-vin-not-found",
-                "class": "apperror",
-                "message": "Plate ABC123 does not exist.",
-            },
-        )
+        body = {
+            "code": -1,
+            "scode": "err-motochek-plate-or-vin-not-found",
+            "class": "apperror",
+            "message": "Plate ABC123 does not exist. SYNTHETIC_PRIVATE_FIELD",
+        }
+        if nested:
+            body = {"error": body}
+        if status == 200:
+            mock_context.fetch.return_value = FetchResponse(200, {}, body)
+        else:
+            mock_context.fetch.side_effect = HTTPError(status, "SYNTHETIC_PRIVATE_FIELD", body)
         result = await carjam.execute_action("get_vehicle", {"plate": "ABC123"}, mock_context)
         assert result.type == ResultType.ACTION_ERROR
-        assert "did not find the plate or VIN" in result.result.message
+        assert "No vehicle was found for the supplied plate or VIN" in result.result.message
         assert "account" not in result.result.message
+        assert "API key" not in result.result.message
+        assert "SYNTHETIC_PRIVATE_FIELD" not in result.result.message
         if environment == "test":
             assert "test plates list" in result.result.message
             assert "charge" not in result.result.message

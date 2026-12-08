@@ -96,6 +96,10 @@ CarJam can return API errors with HTTP `200`. The integration checks the respons
 It returns safe errors for invalid keys, provider failures, missing vehicles and invalid response shapes.
 The provider code `err-motochek-plate-or-vin-not-found` identifies a missing plate or VIN,
 not an API key, balance or account-access failure. In the test environment, choose a supported test plate.
+This code is handled in both successful HTTP responses and HTTP error bodies.
+Clear provider messages such as `Plate ABC123 does not exist.` or `Vehicle not found`
+are also handled when the recognised code is absent. Generic errors remain separate.
+The action reports that no vehicle was found for the supplied plate or VIN.
 It does not return raw provider error text, request URLs or headers.
 On `err-too-many-requests`, it waits two seconds and retries once. CarJam documents that this response is not charged.
 Other application errors and HTTP `429` responses are not retried by this integration.
