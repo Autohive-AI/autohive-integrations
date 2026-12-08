@@ -41,6 +41,11 @@ hiveup validate --base-ref <base-ref> <integration-name>
 
 HiveUp uses its bundled Ruff configuration. For standalone Ruff, pass `--config ../autohive-integrations-tooling/ruff.toml` to both lint and format when the Tooling checkout is a sibling. Live tests need a separately prepared environment using the integration's existing requirements; exclude `destructive` by default and keep credentials in an uncommitted `.env`.
 
+## PR review and merge troubleshooting
+
+- For integration PR reviews, read the SDK’s [reviewing-integration-prs skill](https://github.com/Autohive-AI/integrations-sdk/blob/release/2.1.0/skills/reviewing-integration-prs/SKILL.md).
+- For fork PRs with missing TeamCity checks or repeatedly dismissed approvals, read [Troubleshooting fork CI and stale approvals](CONTRIBUTING.md#troubleshooting-fork-ci-and-stale-approvals) before proposing recovery actions.
+
 ## Git workflow
 
 ### Commits
