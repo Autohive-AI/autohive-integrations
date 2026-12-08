@@ -56,8 +56,8 @@ HiveUp uses its bundled Ruff configuration. For standalone Ruff, pass `--config 
 
 ### Branching
 
-- Branch names must follow the format: `<type>/<issue-number>/<short-description>`
-  - Examples: `feat/42/add-slack-reactions`, `fix/108/gmail-empty-attachments`, `docs/55/update-readme`
+- Branch names must follow the format: `<type>/<short-description>`
+  - Examples: `feat/add-slack-reactions`, `fix/gmail-empty-attachments`, `docs/update-readme`
   - The `<type>` prefix should match conventional commit types.
 
 ### History
