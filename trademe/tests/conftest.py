@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 def mock_context():
     context = MagicMock(name="ExecutionContext")
     context.fetch = AsyncMock(name="fetch")
+    context.metadata = {}
     context.auth = {
         "auth_type": "Custom",
         "credentials": {
@@ -19,7 +20,6 @@ def mock_context():
             "consumer_secret": "test-consumer-secret",  # nosec B105 - mock credential
             "access_token": "test-token",  # nosec B105 - mock credential
             "access_token_secret": "test-token-secret",  # nosec B105 - mock credential
-            "environment": "sandbox",
         },
     }
     return context
