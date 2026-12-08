@@ -1,7 +1,9 @@
 import os
 import logging
+import re
 from datetime import date, datetime, timedelta
 from typing import Dict, Any, Optional
+from unicodedata import east_asian_width
 from zoneinfo import ZoneInfo
 
 # Configure logging
@@ -38,6 +40,12 @@ from google.api_core import protobuf_helpers  # noqa: E402
 # Load integration configuration
 google_ads = Integration.load()
 
+GOOGLE_OAUTH_ENDPOINT = "https://oauth2.googleapis.com/token"
+RSA_HEADLINE_MAX = 30
+RSA_DESCRIPTION_MAX = 90
+RSA_PATH_MAX = 15
+RSA_DYNAMIC_TEXT = re.compile(r"\{(?:keyword:|customizer\.|location\(|(?:global_)?countdown\()", re.IGNORECASE)
+
 
 # ---- Utility Functions ----
 
@@ -62,9 +70,6 @@ class AdType(Enum):
 def micros_to_currency(micros):
     """Convert Google Ads API micros (millionths) to standard currency format."""
     return float(micros) / 1000000 if micros is not None else "N/A"
-
-
-GOOGLE_OAUTH_ENDPOINT = "https://oauth2.googleapis.com/token"
 
 
 def _get_google_ads_client(refresh_token: str, login_customer_id: Optional[str] = None) -> GoogleAdsClient:
@@ -98,6 +103,34 @@ def _validate_auth_and_inputs(inputs: Dict[str, Any], context: ExecutionContext)
         raise GoogleAdsInputError("Customer ID is required")
 
     return refresh_token, login_customer_id, customer_id
+
+
+def _validate_rsa_inputs(inputs: Dict[str, Any]) -> None:
+    """Reject invalid RSA inputs without exposing submitted copy in errors."""
+    headlines = inputs["headlines"]
+    descriptions = inputs["descriptions"]
+    if not inputs["ad_group_id"] or not headlines or not descriptions or not inputs["final_url"]:
+        raise GoogleAdsInputError("ad_group_id, headlines, descriptions, and final_url are required")
+
+    errors = []
+    if len(headlines) < 3:
+        errors.append("At least 3 headlines are required for RSA")
+    if len(descriptions) < 2:
+        errors.append("At least 2 descriptions are required for RSA")
+
+    fields = [(f"headline {i}", text, RSA_HEADLINE_MAX) for i, text in enumerate(headlines, start=1)]
+    fields.extend((f"description {i}", text, RSA_DESCRIPTION_MAX) for i, text in enumerate(descriptions, start=1))
+    fields.extend((name, inputs.get(name, ""), RSA_PATH_MAX) for name in ("path1", "path2"))
+    for name, text, limit in fields:
+        # Dynamic syntax length is not display length. Google validates expressions
+        # and their replacements; never truncate them or attempt a partial parser.
+        if RSA_DYNAMIC_TEXT.search(text):
+            continue
+        length = sum(2 if east_asian_width(character) in ("W", "F") else 1 for character in text)
+        if length > limit:
+            errors.append(f"{name} is {length} characters (max {limit})")
+    if errors:
+        raise GoogleAdsInputError("RSA validation failed: " + "; ".join(errors))
 
 
 def _get_ad_text_assets(ad_data_from_row: Dict[str, Any]) -> Dict[str, list]:
@@ -862,6 +895,7 @@ class CreateResponsiveSearchAdAction(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
             refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            _validate_rsa_inputs(inputs)
             client = _get_google_ads_client(refresh_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
@@ -878,14 +912,6 @@ class CreateResponsiveSearchAdAction(ActionHandler):
         path1 = inputs.get("path1", "")
         path2 = inputs.get("path2", "")
         status = inputs.get("status", "PAUSED")
-
-        if not ad_group_id or not headlines or not descriptions or not final_url:
-            return ActionError(message="ad_group_id, headlines, descriptions, and final_url are required")
-
-        if len(headlines) < 3:
-            return ActionError(message="At least 3 headlines are required for RSA")
-        if len(descriptions) < 2:
-            return ActionError(message="At least 2 descriptions are required for RSA")
 
         try:
             ad_group_ad_service = client.get_service("AdGroupAdService")
@@ -906,20 +932,20 @@ class CreateResponsiveSearchAdAction(ActionHandler):
             # Add headlines
             for headline_text in headlines:
                 ad_text_asset = client.get_type("AdTextAsset")
-                ad_text_asset.text = headline_text[:30]
+                ad_text_asset.text = headline_text
                 ad_group_ad.ad.responsive_search_ad.headlines.append(ad_text_asset)
 
             # Add descriptions
             for desc_text in descriptions:
                 ad_text_asset = client.get_type("AdTextAsset")
-                ad_text_asset.text = desc_text[:90]
+                ad_text_asset.text = desc_text
                 ad_group_ad.ad.responsive_search_ad.descriptions.append(ad_text_asset)
 
             # Add path
             if path1:
-                ad_group_ad.ad.responsive_search_ad.path1 = path1[:15]
+                ad_group_ad.ad.responsive_search_ad.path1 = path1
             if path2:
-                ad_group_ad.ad.responsive_search_ad.path2 = path2[:15]
+                ad_group_ad.ad.responsive_search_ad.path2 = path2
 
             response = ad_group_ad_service.mutate_ad_group_ads(
                 customer_id=customer_id, operations=[ad_group_ad_operation]
