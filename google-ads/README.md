@@ -392,8 +392,15 @@ Run `hiveup test google-ads` from the repository root for offline unit tests.
 For read-only live tests, prepare an environment with `google-ads/requirements.txt`
 and the root test requirements, then set `GOOGLE_ADS_ACCESS_TOKEN` to a current
 platform OAuth access token in an uncommitted local `.env`. Set
-`GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID` and `GOOGLE_ADS_TEST_CUSTOMER_ID` for account
-reports. These local test variables are not Lambda deployment settings. Tokens
+`GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID` and `GOOGLE_ADS_TEST_CUSTOMER_ID` together to
+select a specific account. When both are unset, tests discover an enabled client
+account directly accessible to the connection or under one of its manager
+accounts. All ten live cases are read-only, including Keyword Planner forecasts;
+they do not create ads, campaigns, or budgets. An authenticated connection with
+no enabled client account fails with a setup message rather than skipping the
+account tests. Reports may legitimately contain no rows for the last seven days;
+Keyword Planner tests require usable keyword data and provider permission.
+These local test variables are not Lambda deployment settings. Tokens
 expire; obtain a fresh platform token before rerunning live tests.
 
 ```bash

@@ -503,3 +503,63 @@ async def test_create_campaign_automated_bidding(make_context, ads_client, strat
     assert campaign._pb.WhichOneof("campaign_bidding_strategy") == field
     assert getattr(getattr(campaign, field), option) == (constraint or 0)
     ads_client.campaign.mutate_campaigns.assert_called_once()
+
+
+@pytest.fixture
+def live_test_module():
+    spec = importlib.util.spec_from_file_location(
+        "google_ads_live_tests", os.path.join(os.path.dirname(__file__), "test_google_ads_integration.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("manager", [False, True])
+def test_live_account_discovery_selects_client_and_preserves_login(live_test_module, make_context, manager):
+    client = MagicMock()
+    client.get_service.return_value.list_accessible_customers.return_value.resource_names = ["customers/111"]
+    root = SimpleNamespace(customer=SimpleNamespace(id=111, manager=manager))
+    child = SimpleNamespace(customer_client=SimpleNamespace(id=222))
+    service = client.get_service.return_value
+    service.search.side_effect = [[root], [child]]
+    with patch.object(google_ads_module, "_get_google_ads_client", return_value=client) as factory:
+        result = live_test_module.discover_account_inputs(google_ads_module, make_context(auth=AUTH))
+    assert result == {"customer_id": "222" if manager else "111", "login_customer_id": "111"}
+    assert factory.call_args.args == (AUTH["credentials"]["access_token"], "111")
+    assert service.search.call_count == (2 if manager else 1)
+    if manager:
+        assert "customer_client.manager = FALSE" in service.search.call_args.kwargs["query"]
+        assert "customer_client.status = 'ENABLED'" in service.search.call_args.kwargs["query"]
+
+
+def test_live_account_discovery_reports_missing_client(live_test_module, make_context):
+    client = MagicMock()
+    client.get_service.return_value.list_accessible_customers.return_value.resource_names = ["customers/111"]
+    client.get_service.return_value.search.return_value = []
+    with patch.object(google_ads_module, "_get_google_ads_client", return_value=client):
+        with pytest.raises(pytest.fail.Exception, match="No enabled client account"):
+            live_test_module.discover_account_inputs(google_ads_module, make_context(auth=AUTH))
+
+
+def test_live_account_override_does_not_discover(live_test_module):
+    credentials = {"GOOGLE_ADS_TEST_CUSTOMER_ID": "222", "GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID": "111"}
+    with patch.object(live_test_module, "discover_account_inputs") as discover:
+        result = live_test_module.account_inputs.__wrapped__(credentials.get, None)
+    assert result == {"customer_id": "222", "login_customer_id": "111"}
+    discover.assert_not_called()
+
+
+def test_live_account_fixture_discovers_when_ids_unset(live_test_module, make_context):
+    expected = {"customer_id": "222", "login_customer_id": "111"}
+    context = make_context(auth=AUTH)
+    with patch.object(live_test_module, "discover_account_inputs", return_value=expected) as discover:
+        result = live_test_module.account_inputs.__wrapped__(lambda _: None, (google_ads, context))
+    assert result == expected
+    discover.assert_called_once_with(google_ads_module, context)
+
+
+@pytest.mark.parametrize("key", ["GOOGLE_ADS_TEST_CUSTOMER_ID", "GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID"])
+def test_live_account_fixture_rejects_partial_override(live_test_module, key):
+    with pytest.raises(pytest.fail.Exception, match="Set both"):
+        live_test_module.account_inputs.__wrapped__({key: "111"}.get, None)
