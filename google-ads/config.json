@@ -1,6 +1,6 @@
 {
     "name": "Google Ads",
-    "version": "3.0.1",
+    "version": "3.0.3",
     "description": "Full CRUD operations for Google Ads API including campaigns, ad groups, ads, keywords, and Keyword Planner functionality.",
     "entry_point": "google_ads.py",
     "supports_billing": true,
@@ -430,6 +430,7 @@
                     },
                     "headlines": {
                         "type": "array",
+                        "maxItems": 15,
                         "items": {
                             "type": "string"
                         },
@@ -437,6 +438,7 @@
                     },
                     "descriptions": {
                         "type": "array",
+                        "maxItems": 4,
                         "items": {
                             "type": "string"
                         },

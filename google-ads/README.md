@@ -156,6 +156,14 @@ Creates a new Responsive Search Ad (RSA) in an existing ad group with multiple h
 - `path2` (optional): Second path text in display URL (max 15 characters)
 - `status` (optional): Status for the ad. Defaults to PAUSED
 
+The action never truncates text or silently drops extra assets. It rejects invalid asset counts before contacting Google.
+For literal text, wide and full-width characters count as two toward the limits. Over-limit errors name each affected
+item and its counted length without including the submitted copy. These checks run before OAuth client initialization.
+
+Text containing recognized Google dynamic expressions (keyword insertion, customizers, location insertion, and countdowns)
+is sent unchanged for Google to validate. Expression source length is not display length, so the action does not apply
+local literal-text limits to those fields. Google can still reject invalid expressions, replacements, or defaults.
+
 ---
 
 #### `update_ad`

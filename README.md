@@ -60,6 +60,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [box](box): Manages files and folders in Box cloud storage. Supports listing shared folders, searching files, downloading file contents, uploading files, and browsing folder contents with recursive support. Uses OAuth2 authentication.
 
+### Lightspeed Retail X-Series
+
+[lightspeed](lightspeed): Lightspeed Retail X-Series integration with 13 read actions for account details, outlets, products and families, inventory, sales, customers, suppliers, and stock orders. Includes 3 write actions to create and update customers and create OPEN supplier stock orders with items. Supports page cursors, receipt and customer search, explicit partial-order errors, and writes without automatic retries. Uses platform OAuth with the scopes required by these actions.
+
 ### Dropbox
 
 [dropbox](dropbox): Cloud file storage integration with Dropbox API v2 for comprehensive file and folder management. Supports folder listing with recursive browsing and cursor-based pagination, file and folder metadata retrieval, temporary download link generation (valid for 4 hours), file uploads with conflict handling modes (add, overwrite), folder creation, and complete file operations (delete, move, copy with autorename support). Features OAuth 2.0 authentication with automatic token management and support for mounted folders. Includes 8 actions covering file browsing, metadata access, uploads, and file organization. Ideal for file synchronization, backup workflows, document management, and cloud storage automation.
@@ -447,6 +451,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### OpenRouteService
 
 [openrouteservice](openrouteservice): Geocode addresses, create exact drive-time isochrone GeoJSON polygons, and calculate labelled road-network travel-time matrices through OpenRouteService. Uses an API-key connection, defaults address searches to New Zealand, flags low-confidence matches for human confirmation, and returns rate-limit retry guidance for spatial catchment workflows.
+
+### WorkflowMAX
+
+[workflowmax](workflowmax): Manage clients, jobs, job notes and timesheets using WorkflowMAX API v2. Retrieve staff, tasks, quotes, invoices, suppliers and purchase orders with explicit pagination. Uses the existing `WorkflowMax` platform OAuth provider.
 
 ### WorkZappy
 
