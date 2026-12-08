@@ -246,6 +246,7 @@ async def test_token_error_does_not_expose_response():
 PROPERTY_SEARCHES = [
     ("search_residential_properties", "Residential"),
     ("search_rental_properties", "Rental"),
+    ("search_commercial_properties", "CommercialSale"),
 ]
 PROPERTY_ACTIONS = [(name, {}) for name, _ in PROPERTY_SEARCHES] + [
     ("get_property_listing", {"listing_id": 123}),
@@ -293,6 +294,10 @@ async def test_property_search_filters_and_paging(action, resource, number_type,
         "page": 2,
         "rows": 1,
     }
+    if resource == "CommercialSale":
+        for key in ["bedrooms_min", "bedrooms_max", "bathrooms_min", "bathrooms_max", "property_type"]:
+            del inputs[key]
+        inputs["usage"] = "Office"
     if resource == "Rental":
         inputs.update(pets_ok=True, available_now=False)
     item = {"ListingId": 123, "Title": "Sunny home", "Bedrooms": 3}
@@ -423,8 +428,14 @@ async def test_invalid_property_search_inputs(action, resource, inputs, mock_con
     mock_context.fetch.assert_not_awaited()
 
 
-@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
-@pytest.mark.parametrize("field", ["price", "bedrooms", "bathrooms"])
+@pytest.mark.parametrize(
+    "action,resource,field",
+    [
+        (a, r, f)
+        for a, r in PROPERTY_SEARCHES
+        for f in (["price"] if r == "CommercialSale" else ["price", "bedrooms", "bathrooms"])
+    ],
+)
 async def test_property_inverted_ranges(action, resource, field, mock_context):
     result = await trademe.execute_action(action, {f"{field}_min": 3, f"{field}_max": 2}, mock_context)
     assert result.type == ResultType.ACTION_ERROR
@@ -448,9 +459,8 @@ async def test_invalid_property_detail_inputs(action, inputs, mock_context):
     mock_context.fetch.assert_not_awaited()
 
 
-@pytest.mark.parametrize("action,resource", PROPERTY_SEARCHES)
 @pytest.mark.parametrize("owners", [[456, 456], [999], [None, 999], [456, None], [0], []])
-async def test_live_seller_filter_checks_ownership(action, resource, owners, mock_context):
+async def test_live_seller_filter_checks_ownership(owners, mock_context):
     items = [{"ListingId": 100 + index} for index in range(len(owners))]
     mock_context.fetch.side_effect = [
         response({"List": items, "TotalCount": len(items), "Page": 1, "PageSize": len(items)}),
@@ -459,13 +469,34 @@ async def test_live_seller_filter_checks_ownership(action, resource, owners, moc
             for item, owner in zip(items, owners)
         ],
     ]
-    if 999 in owners:
-        with pytest.raises(AssertionError, match="owned by another member"):
-            await check_property_seller_filter(action, mock_context, lambda name: "456")
-    elif not owners or any(not owner for owner in owners):
-        with pytest.raises(pytest.skip.Exception, match="seller scoping"):
-            await check_property_seller_filter(action, mock_context, lambda name: "456")
+    variables = {"TRADEME_TEST_PROPERTY_MEMBER_ID": "456", "TRADEME_TEST_PROPERTY_LISTING_ID": "100"}
+    if any(not owner or owner != 456 for owner in owners) or not owners:
+        with pytest.raises(AssertionError):
+            await check_property_seller_filter(mock_context, variables.get)
     else:
-        await check_property_seller_filter(action, mock_context, lambda name: "456")
-    assert mock_context.fetch.call_args_list[0].kwargs["params"]["member_listing"] == 456
-    assert mock_context.fetch.await_count == 1 + len(items)
+        await check_property_seller_filter(mock_context, variables.get)
+    call = mock_context.fetch.call_args_list[0]
+    assert call.args[0].endswith("/Search/Property/CommercialSale.json")
+    assert call.kwargs["params"] == {"member_listing": 456, "page": 1, "rows": 100}
+
+
+async def test_live_seller_filter_requires_known_listing(mock_context):
+    mock_context.fetch.side_effect = [
+        response({"List": [{"ListingId": 101}], "TotalCount": 1, "Page": 1, "PageSize": 1}),
+        response({"ListingId": 101, "AreaOfBusiness": 2, "Member": {"MemberId": 456}}),
+    ]
+    variables = {"TRADEME_TEST_PROPERTY_MEMBER_ID": "456", "TRADEME_TEST_PROPERTY_LISTING_ID": "100"}
+    with pytest.raises(AssertionError, match="known property listing fixture"):
+        await check_property_seller_filter(mock_context, variables.get)
+
+
+async def test_live_seller_filter_finds_fixture_on_later_page(mock_context):
+    mock_context.fetch.side_effect = [
+        response({"List": [{"ListingId": 101}], "TotalCount": 101, "Page": 1, "PageSize": 100}),
+        response({"ListingId": 101, "AreaOfBusiness": 2, "Member": {"MemberId": 456}}),
+        response({"List": [{"ListingId": 100}], "TotalCount": 101, "Page": 2, "PageSize": 1}),
+        response({"ListingId": 100, "AreaOfBusiness": 2, "Member": {"MemberId": 456}}),
+    ]
+    variables = {"TRADEME_TEST_PROPERTY_MEMBER_ID": "456", "TRADEME_TEST_PROPERTY_LISTING_ID": "100"}
+    await check_property_seller_filter(mock_context, variables.get)
+    assert mock_context.fetch.call_args_list[2].kwargs["params"]["page"] == 2

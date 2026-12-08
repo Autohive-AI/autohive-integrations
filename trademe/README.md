@@ -1,8 +1,9 @@
 # Trade Me for Sellers
 
-Read your Trade Me account details, seller listings, and residential property
-sale and rental listings. This integration has nine read-only actions. The five
-account and seller actions require `MyTradeMeRead`. The four property actions
+Read your Trade Me account details, seller listings, residential property sale
+and rental listings, and commercial property sale listings. This integration has
+ten read-only actions. The five account and seller actions require
+`MyTradeMeRead`. The five property actions
 do not require an additional OAuth permission. All actions use the configured
 OAuth 1.0a connection.
 
@@ -20,6 +21,7 @@ not yet been verified with live credentials.
 | `get_selling_listing` | Required positive integer `listing_id` | `listing`: seller editing details |
 | `search_residential_properties` | Optional search filters, `member_listing`, `page`, `rows` | `items`, `total_count`, `total_count_truncated`, `page`, `page_size` |
 | `search_rental_properties` | Same filters; optional `pets_ok`, `available_now` | Same search page fields |
+| `search_commercial_properties` | Optional keywords, location, seller, price, `usage`, sort order, and pagination | Same search page fields |
 | `get_property_listing` | Required positive integer `listing_id` | `listing`: property details; ownership is not required |
 | `get_property_locations` | Optional positive integer `region`, `district` | `locations`: regions with nested districts and suburbs |
 
@@ -38,12 +40,12 @@ Dates and provider field names remain in the Trade Me response format.
 
 ## Property actions
 
-Both searches include all listings available to the application by default.
+All three searches include all listings available to the application by default.
 Set `member_listing` to a seller's member ID to search only that seller's
 listings. Omit it or use `0` for all sellers. This is a member ID, not a listing
 ID. Use the connected account's member ID to search your own listings.
 
-Common filters are `search_string`, `region`, `district`, `suburb`,
+Residential filters are `search_string`, `region`, `district`, `suburb`,
 `member_listing`, `price_min`, `price_max`, `bedrooms_min`, `bedrooms_max`,
 `bathrooms_min`, `bathrooms_max`, `property_type`, and `sort_order`. `suburb`
 accepts one ID or a comma-separated string such as `"1234,5678"`. Location IDs
@@ -61,6 +63,13 @@ See the residential search API's `price_min` and `price_max` documentation.
 `CarPark`, `House`, `Townhouse`, and `Unit`. Sort orders are `Default`, `PriceAsc`,
 `PriceDesc`, and `ExpiryDesc` (latest listings). Default sorting places featured
 listings first. Rentals also accept `pets_ok` and `available_now` booleans.
+
+`search_commercial_properties` searches commercial properties for sale. It uses
+`search_string`, `region`, `district`, `suburb`, `member_listing`, `price_min`,
+`price_max`, `sort_order`, `page`, and `rows`. Its `usage` filter accepts
+`CarPark`, `DevelopmentSite`, `HotelLeisure`, `Industrial`, `Office`, `Retail`,
+and `Tourism`. Bedroom, bathroom, and residential property-type filters do not
+apply to commercial searches.
 
 Searches return one page, with `page=1` and `rows=50` by default. This integration
 limits `rows` to 100. Increase `page` to retrieve another page. A null `List`
@@ -154,26 +163,31 @@ TeamCity reads the four sandbox credentials from `tests/teamcity.env` through
 These credentials are separate from the production custom auth connection.
 The infrastructure parameters start with placeholder values. Replace them with
 dedicated sandbox credentials before expecting live tests to pass. The owned
-listing and property listing fixtures are set in `teamcity.env`. The property
-seller member ID remains commented out until a suitable sandbox seller is available.
+listing, property listing, and property seller member fixtures are set in
+`teamcity.env`. The commercial seller-filter test requires the known property
+listing to appear in that seller's search results and verifies each returned owner. Empty results,
+a missing fixture, or hidden or different owner IDs fail the test.
 
 Property unit tests cover search filters (including `member_listing`), paging,
 empty results, count truncation, range validation, property type checks, location
 filtering, and API errors. Property live tests always use the sandbox. They skip
 when credentials are missing. Optional root `.env` settings are
-`TRADEME_TEST_PROPERTY_LISTING_ID` for an accessible property and
-`TRADEME_TEST_PROPERTY_MEMBER_ID` for seller-filter tests. The property listing
-does not need to belong to the connected account. Search results may be empty;
-an empty result does not prove a seller has property listings.
-Seller-filter live tests read each result's property details and check
-`Member.MemberId` against the requested seller. Empty results or hidden owner IDs
-cause a skip because ownership cannot be verified. A different owner ID causes
-a failure, including when another result has a hidden owner ID.
+`TRADEME_TEST_PROPERTY_LISTING_ID` for a commercial sale listing and
+`TRADEME_TEST_PROPERTY_MEMBER_ID` for its seller. The property listing does not
+need to belong to the connected account. These two fixtures must refer to the
+same seller for the commercial seller-filter test.
+The seller-filter live test uses the commercial sale search because the
+sandbox fixture is a commercial property. It checks all returned listings on
+each page until the known fixture is found or the results are exhausted.
+Residential sale and rental searches retain mocked seller-filter request tests
+and basic sandbox search checks; this fixture does not verify their live seller
+filtering.
 
 On 8 December 2026, property sale search, rental search, and location lookup
 passed against the sandbox with the existing seller integration credentials.
-The two seller-filter tests and the property listing-detail test skipped because
-their optional fixture IDs were not set.
+Earlier seller-filter and property-detail tests skipped before the fixture IDs
+were set. Commercial search and seller ownership now pass with listing
+`2149735381` and member `4014928`.
 
 For local sandbox tests, prepare Python 3.13 and the dependencies:
 
@@ -211,6 +225,7 @@ Run the read-only sandbox tests:
 - [Seller listing details](https://developer.trademe.co.nz/api-reference/selling-methods/retrieve-the-details-of-a-single-listing)
 - [Rate limits](https://developer.trademe.co.nz/api-overview/rate-limiting)
 - [Residential property search](https://developer.trademe.co.nz/api-reference/search-methods/residential-search)
+- [Commercial sale search](https://developer.trademe.co.nz/api-reference/search-methods/commercial-sale-search)
 - [Rental property search](https://developer.trademe.co.nz/api-reference/search-methods/rental-search)
 - [Listing details](https://developer.trademe.co.nz/api-reference/listing-methods/retrieve-the-details-of-a-single-listing)
 - [Property locations](https://developer.trademe.co.nz/api-reference/catalogue-methods/retrieve-property-jobs-and-services-localities)

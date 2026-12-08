@@ -53,7 +53,9 @@ async def test_owned_listing(live_context, env_credentials):
     assert "Title" in result.result.data["listing"]
 
 
-@pytest.mark.parametrize("action", ["search_residential_properties", "search_rental_properties"])
+@pytest.mark.parametrize(
+    "action", ["search_residential_properties", "search_rental_properties", "search_commercial_properties"]
+)
 async def test_property_search(action, live_context):
     result = await trademe.execute_action(action, {"page": 1, "rows": 2}, live_context)
     assert result.type == ResultType.ACTION
@@ -63,30 +65,36 @@ async def test_property_search(action, live_context):
     assert isinstance(result.result.data["total_count_truncated"], bool)
 
 
-@pytest.mark.parametrize("action", ["search_residential_properties", "search_rental_properties"])
-async def test_property_seller_filter(action, live_context, env_credentials):
+async def test_property_seller_filter(live_context, env_credentials):
     member_id = env_credentials("TRADEME_TEST_PROPERTY_MEMBER_ID")
-    if not member_id:
-        pytest.skip("Set TRADEME_TEST_PROPERTY_MEMBER_ID to a sandbox property seller's member ID.")
-    result = await trademe.execute_action(action, {"member_listing": int(member_id), "rows": 2}, live_context)
-    assert result.type == ResultType.ACTION
-    items = result.result.data["items"]
-    assert isinstance(items, list)
-    if not items:
-        pytest.skip("The sandbox seller has no matching property listings; seller scoping cannot be verified.")
-    hidden_owner = False
-    for item in items:
-        details = await trademe.execute_action("get_property_listing", {"listing_id": item["ListingId"]}, live_context)
-        assert details.type == ResultType.ACTION
-        listing = details.result.data["listing"]
-        assert listing["ListingId"] == item["ListingId"]
-        owner_id = (listing.get("Member") or {}).get("MemberId")
-        if not owner_id:
-            hidden_owner = True
-            continue
-        assert owner_id == int(member_id), "Seller-filter search returned a listing owned by another member."
-    if hidden_owner:
-        pytest.skip("Trade Me hid a listing owner ID; seller scoping could not be verified for every result.")
+    listing_id = env_credentials("TRADEME_TEST_PROPERTY_LISTING_ID")
+    if not member_id or not listing_id:
+        pytest.skip("Set the sandbox commercial seller member ID and property listing ID.")
+    page = 1
+    found_fixture = False
+    while True:
+        result = await trademe.execute_action(
+            "search_commercial_properties", {"member_listing": int(member_id), "page": page, "rows": 100}, live_context
+        )
+        assert result.type == ResultType.ACTION
+        data = result.result.data
+        items = data["items"]
+        assert isinstance(items, list)
+        for item in items:
+            details = await trademe.execute_action(
+                "get_property_listing", {"listing_id": item["ListingId"]}, live_context
+            )
+            assert details.type == ResultType.ACTION
+            listing = details.result.data["listing"]
+            assert listing["ListingId"] == item["ListingId"]
+            owner_id = (listing.get("Member") or {}).get("MemberId")
+            assert owner_id, "Trade Me hid a listing owner ID; seller scoping cannot be verified."
+            assert owner_id == int(member_id), "Seller-filter search returned a listing owned by another member."
+            found_fixture |= item["ListingId"] == int(listing_id)
+        if found_fixture or not items or page * 100 >= data["total_count"]:
+            break
+        page += 1
+    assert found_fixture, "Commercial seller search did not return the known property listing fixture."
 
 
 async def test_property_listing(live_context, env_credentials):

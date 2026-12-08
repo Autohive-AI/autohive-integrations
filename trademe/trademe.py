@@ -165,6 +165,12 @@ class SearchRentalPropertiesAction(ActionHandler):
         return await search_properties(context, inputs, "Rental")
 
 
+@trademe.action("search_commercial_properties")
+class SearchCommercialPropertiesAction(ActionHandler):
+    async def execute(self, inputs, context):
+        return await search_properties(context, inputs, "CommercialSale")
+
+
 @trademe.action("get_property_listing")
 class GetPropertyListingAction(ActionHandler):
     async def execute(self, inputs, context):

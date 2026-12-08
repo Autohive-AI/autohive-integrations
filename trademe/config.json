@@ -2,7 +2,7 @@
     "name": "Trade Me for Sellers",
     "version": "2.0.0",
     "display_name": "Trade Me for Sellers",
-    "description": "Read Trade Me account details, seller listings, and residential property sale and rental listings.",
+    "description": "Read Trade Me account details, seller listings, and residential sale, rental, and commercial sale property listings.",
     "entry_point": "trademe.py",
     "supports_billing": false,
     "auth": {
@@ -547,6 +547,123 @@
                     "available_now": {
                         "type": "boolean",
                         "description": "If true, only return properties available today or earlier."
+                    }
+                },
+                "required": [],
+                "additionalProperties": false
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        },
+                        "description": "Matching property listings with original Trade Me field names. Restricted listings may be excluded."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Total matching items reported by Trade Me."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "description": "Page returned by Trade Me."
+                    },
+                    "page_size": {
+                        "type": "integer",
+                        "description": "PageSize returned by Trade Me."
+                    },
+                    "total_count_truncated": {
+                        "type": "boolean",
+                        "description": "True when Trade Me capped the total result count."
+                    }
+                },
+                "required": [
+                    "items",
+                    "total_count",
+                    "page",
+                    "page_size",
+                    "total_count_truncated"
+                ]
+            }
+        },
+        "search_commercial_properties": {
+            "display_name": "Search Commercial Properties",
+            "description": "Read one page of commercial properties for sale. Searches all available listings unless member_listing is supplied. Increase page for more results. No additional OAuth permission is required.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "search_string": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Keywords to search for."
+                    },
+                    "region": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property region ID from Get Property Locations."
+                    },
+                    "district": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property district ID from Get Property Locations."
+                    },
+                    "suburb": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*(,[1-9][0-9]*)*$",
+                        "description": "One suburb ID, or comma-separated suburb IDs from Get Property Locations."
+                    },
+                    "member_listing": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Limit results to this seller member ID. Omit or use 0 to search all listings available to the application."
+                    },
+                    "price_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum sale price in whole NZD."
+                    },
+                    "price_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum sale price in whole NZD."
+                    },
+                    "sort_order": {
+                        "type": "string",
+                        "enum": [
+                            "Default",
+                            "PriceAsc",
+                            "PriceDesc",
+                            "ExpiryDesc"
+                        ],
+                        "description": "Default shows featured listings first. ExpiryDesc shows the latest listings."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Page number, starting at 1.",
+                        "default": 1
+                    },
+                    "rows": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Results per page. This integration limits requests to 100 rows.",
+                        "maximum": 100,
+                        "default": 50
+                    },
+                    "usage": {
+                        "type": "string",
+                        "enum": [
+                            "CarPark",
+                            "DevelopmentSite",
+                            "HotelLeisure",
+                            "Industrial",
+                            "Office",
+                            "Retail",
+                            "Tourism"
+                        ],
+                        "description": "Commercial land or building use."
                     }
                 },
                 "required": [],
