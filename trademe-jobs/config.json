@@ -1,0 +1,817 @@
+{
+  "name": "Trade Me Jobs",
+  "display_name": "Trade Me Jobs",
+  "version": "0.5.1",
+  "description": "Read employer-owned Trade Me Jobs positions, set up a Jobs company and validate position requests without saving or publishing.",
+  "entry_point": "trademe_jobs.py",
+  "supports_billing": false,
+  "auth": {
+    "type": "custom",
+    "title": "Trade Me OAuth 1.0a credentials",
+    "fields": {
+      "type": "object",
+      "properties": {
+        "consumer_key": {
+          "type": "string",
+          "minLength": 1,
+          "format": "password",
+          "label": "Consumer key",
+          "help_text": "Use the consumer key from your approved production Trade Me application/account."
+        },
+        "consumer_secret": {
+          "type": "string",
+          "minLength": 1,
+          "format": "password",
+          "label": "Consumer secret",
+          "help_text": "Use the consumer secret from your approved production Trade Me application/account."
+        },
+        "access_token": {
+          "type": "string",
+          "minLength": 1,
+          "format": "password",
+          "label": "Access token",
+          "help_text": "Use the access token from your approved production Trade Me application/account."
+        },
+        "access_token_secret": {
+          "type": "string",
+          "minLength": 1,
+          "format": "password",
+          "label": "Access token secret",
+          "help_text": "Use the access token secret from your approved production Trade Me application/account."
+        }
+      },
+      "required": [
+        "consumer_key",
+        "consumer_secret",
+        "access_token",
+        "access_token_secret"
+      ]
+    }
+  },
+  "actions": {
+    "list_positions": {
+      "display_name": "List Positions",
+      "description": "List one page of positions accessible to the employer. Requires MyTradeMeRead.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "description": "Page number.",
+            "minimum": 1,
+            "default": 1
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Results per page.",
+            "minimum": 1,
+            "maximum": 500,
+            "default": 20
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Include or exclude archived positions."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Include or exclude current positions."
+          },
+          "company_id": {
+            "type": "integer",
+            "description": "Filter by accessible company.",
+            "minimum": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "positions": {
+            "type": "array",
+            "description": "Accessible position summaries with Trade Me field names.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_count": {
+            "type": "integer",
+            "description": "Total matching positions."
+          },
+          "page": {
+            "type": "integer",
+            "description": "Returned page."
+          },
+          "page_size": {
+            "type": "integer",
+            "description": "Returned page size."
+          },
+          "counts": {
+            "type": "object",
+            "description": "Provider position counts."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "positions",
+          "total_count",
+          "page",
+          "page_size",
+          "counts",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_position": {
+      "display_name": "Get Position",
+      "description": "Retrieve an accessible employer position. Requires MyTradeMeRead.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "position_id": {
+            "type": "integer",
+            "description": "Trade Me position ID.",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "position_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "object",
+            "description": "Position with Trade Me field names."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "position",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "validate_position": {
+      "display_name": "Validate Position",
+      "description": "Always dry-run a new position or an update. Never saves or publishes. Requires MyTradeMeWrite and read permission for an existing position.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "position_id": {
+            "type": "integer",
+            "description": "Trade Me position ID.",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "description": "Position title.",
+            "minLength": 1
+          },
+          "company_name": {
+            "type": "string",
+            "description": "Company where the position is vacant."
+          },
+          "category_ids": {
+            "type": "array",
+            "description": "Jobs category IDs; currently one category supported.",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 1
+          },
+          "district_ids": {
+            "type": "array",
+            "description": "District IDs for the position locations.",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "pay_type": {
+            "type": "string",
+            "description": "Provider pay type, e.g. Hourly or salary."
+          },
+          "pay_min": {
+            "type": "number",
+            "description": "Minimum pay.",
+            "minimum": 0
+          },
+          "pay_max": {
+            "type": "number",
+            "description": "Maximum pay.",
+            "minimum": 0
+          },
+          "employment_type": {
+            "type": "string",
+            "description": "Trade Me employment type."
+          },
+          "employment_duration_type": {
+            "type": "string",
+            "description": "Trade Me employment duration type."
+          },
+          "is_entry_level": {
+            "type": "boolean",
+            "description": "Whether entry level."
+          },
+          "is_work_from_home": {
+            "type": "boolean",
+            "description": "Whether work from home is available."
+          },
+          "position_listings": {
+            "type": "array",
+            "description": "Ad content using documented Trade Me field names. One ad per position; omitted nested values are preserved on update.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "PositionListingId": {
+                  "type": "integer",
+                  "description": "Existing position listing ID when editing; omit for new ads.",
+                  "minimum": 1
+                },
+                "ShortDescription": {
+                  "type": "string",
+                  "description": "Short ad description."
+                },
+                "ReferenceId": {
+                  "type": "string",
+                  "description": "Employer reference. Maximum 20 characters.",
+                  "maxLength": 20
+                },
+                "PayAndBenefits": {
+                  "type": "string",
+                  "description": "Pay and benefits text. Maximum 50 characters.",
+                  "maxLength": 50
+                },
+                "ContactDetails": {
+                  "type": "object",
+                  "properties": {
+                    "ContactName": {
+                      "type": "string",
+                      "description": "Contact name."
+                    },
+                    "PreferredApplicationMethod": {
+                      "type": "string",
+                      "description": "Use a value from Get Job Listing Options."
+                    },
+                    "EmailAddress": {
+                      "type": "string",
+                      "description": "Application/contact email."
+                    },
+                    "ApplicationUrl": {
+                      "type": "string",
+                      "description": "External application URL.",
+                      "format": "uri"
+                    },
+                    "PhoneNumbers": {
+                      "type": "array",
+                      "description": "Contact phone numbers.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "Prefix": {
+                            "type": "string",
+                            "description": "Phone prefix."
+                          },
+                          "Number": {
+                            "type": "string",
+                            "description": "Phone number."
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                },
+                "Descriptions": {
+                  "type": "array",
+                  "description": "Typed job descriptions.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "Type": {
+                        "type": "string",
+                        "description": "Trade Me description type; use an existing or Trade Me-confirmed value."
+                      },
+                      "Text": {
+                        "type": "string",
+                        "description": "Job description text."
+                      }
+                    },
+                    "required": [
+                      "Type",
+                      "Text"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "Promotions": {
+                  "type": "object",
+                  "properties": {
+                    "BundleType": {
+                      "type": "integer",
+                      "description": "Package tier from List Position Packages.",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "PromotionData": {
+                      "type": "object",
+                      "properties": {
+                        "Branding": {
+                          "type": "array",
+                          "description": "Existing branding items.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "BrandingId": {
+                                "type": "integer",
+                                "description": "Existing branding ID.",
+                                "minimum": 1
+                              },
+                              "BrandingType": {
+                                "type": "string",
+                                "description": "Branding type: Logo or Banner.",
+                                "enum": [
+                                  "Logo",
+                                  "Banner"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "BrandingId",
+                              "BrandingType"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "BulletPoints": {
+                          "type": "array",
+                          "description": "Featured listing bullet points.",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [],
+                      "additionalProperties": false
+                    },
+                    "EnabledPromotions": {
+                      "type": "array",
+                      "description": "Promotion codes supported by Trade Me.",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 8
+                      }
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                },
+                "PhotoIds": {
+                  "type": "array",
+                  "description": "Existing uploaded photo IDs.",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "VideoKey": {
+                  "type": "string",
+                  "description": "YouTube video ID."
+                },
+                "SalaryOptIn": {
+                  "type": "boolean",
+                  "description": "Display salary information."
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "published_state": {
+            "type": "string",
+            "description": "Draft prepares an unpublished role; External validates or creates a public ad.",
+            "enum": [
+              "Draft",
+              "External"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "object",
+            "description": "Trade Me PositionSaveResponse; Position is absent during dry runs."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Whether no changes were saved."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "response",
+          "dry_run",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_companies": {
+      "display_name": "List Companies",
+      "description": "Read list companies. Does not save or publish anything.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "companies": {
+            "type": "array",
+            "description": "Provider data with Trade Me field names.",
+            "items": {
+              "type": "object"
+            }
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "companies",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_job_categories": {
+      "display_name": "Get Job Categories",
+      "description": "Read get job categories. Does not save or publish anything.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": [
+              "object",
+              "array"
+            ],
+            "description": "Provider data with Trade Me field names."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "categories",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_job_locations": {
+      "display_name": "Get Job Locations",
+      "description": "Read get job locations. Does not save or publish anything.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": [
+              "object",
+              "array"
+            ],
+            "description": "Provider data with Trade Me field names."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "locations",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_job_listing_options": {
+      "display_name": "Get Job Listing Options",
+      "description": "Read get job listing options. Does not save or publish anything.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "description": "Provider data with Trade Me field names."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "options",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_position_packages": {
+      "display_name": "List Position Packages",
+      "description": "Retrieve available package tiers, prices and features. Does not purchase a package.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "category_id": {
+            "type": "integer",
+            "description": "Jobs category ID for pricing.",
+            "minimum": 1
+          },
+          "position_id": {
+            "type": "integer",
+            "description": "Trade Me position ID.",
+            "minimum": 1
+          },
+          "return_metadata": {
+            "type": "boolean",
+            "description": "Include package set metadata.",
+            "default": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "packages": {
+            "type": "object",
+            "description": "Provider package response, including pricing and features."
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "packages",
+          "connection"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "create_company": {
+      "display_name": "Create Company",
+      "description": "Create a Jobs company for the connected member, or return their existing company. Requires MyTradeMeWrite. This saves immediately; no dry run is supported. Use sandbox for testing.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "company_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Employer company name. For testing use Autohive Sandbox Testing."
+          }
+        },
+        "required": [
+          "company_name"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "object",
+            "description": "Created or existing Trade Me company; includes CompanyId, CompanyName and IsCompanyOwner.",
+            "properties": {
+              "CompanyId": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "CompanyName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "IsCompanyOwner": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "CompanyId"
+            ]
+          },
+          "connection": {
+            "type": "object",
+            "description": "Non-secret API destination used for the action.",
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "sandbox",
+                  "production"
+                ]
+              },
+              "api_host": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "environment",
+              "api_host"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "company",
+          "connection"
+        ]
+      }
+    }
+  }
+}
