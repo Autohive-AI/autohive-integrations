@@ -63,6 +63,17 @@ async def test_production_host(environment, mock_context):
     assert "environment" not in trademe.config.auth["fields"]["properties"]
 
 
+@pytest.mark.parametrize("test_flag", [None, False, "true", 1, True])
+async def test_routing_uses_only_explicit_sandbox_metadata(test_flag, mock_context):
+    mock_context.auth["credentials"]["environment"] = "sandbox"
+    mock_context.metadata = {} if test_flag is None else {"trademe_sandbox": test_flag}
+    mock_context.fetch.return_value = response({"SellingCount": 0})
+    result = await trademe.execute_action("get_profile", {}, mock_context)
+    assert result.type == ResultType.ACTION
+    host = "https://api.tmsandbox.co.nz" if test_flag is True else "https://api.trademe.co.nz"
+    assert mock_context.fetch.call_args.args[0] == f"{host}/v1/MyTradeMe/Summary.json"
+
+
 async def test_live_fixture_uses_sandbox_and_restores_production(mock_context):
     fixture = sandbox_live_context.__wrapped__(lambda name: "test-credential")
     try:

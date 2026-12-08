@@ -14,7 +14,10 @@ from autohive_integrations_sdk import (
 
 trademe = Integration.load(str(Path(__file__).with_name("config.json")))
 
-API_HOST = "https://api.trademe.co.nz"
+API_HOSTS = {
+    "sandbox": "https://api.tmsandbox.co.nz",
+    "production": "https://api.trademe.co.nz",
+}
 
 
 def oauth_header(consumer_key, consumer_secret, token=None, token_secret=None, **parameters):
@@ -36,7 +39,7 @@ def api_error(status):
     if status in (401, 403):
         return ActionError(
             message=(
-                "Trade Me denied access. Check the production credentials, required permissions, "
+                "Trade Me denied access. Check the credentials, required permissions, "
                 "and application approval for this API."
             )
         )
@@ -49,8 +52,14 @@ def api_error(status):
     return ActionError(message=f"Trade Me request failed (HTTP {status}).")
 
 
+def api_environment(context):
+    """Normal connections use production; only the test harness opts into sandbox."""
+    return "sandbox" if context.metadata.get("trademe_sandbox") is True else "production"
+
+
 async def get(context: ExecutionContext, path: str, params=None, expected_type=dict):
     credentials = context.auth["credentials"]
+    host = API_HOSTS[api_environment(context)]
     headers = {
         "Authorization": oauth_header(
             credentials["consumer_key"],
@@ -61,7 +70,7 @@ async def get(context: ExecutionContext, path: str, params=None, expected_type=d
         "Accept": "application/json",
     }
     try:
-        response = await context.fetch(f"{API_HOST}/v1/{path}.json", method="GET", headers=headers, params=params or {})
+        response = await context.fetch(f"{host}/v1/{path}.json", method="GET", headers=headers, params=params or {})
     except HTTPError as error:
         return api_error(error.status)
     if response.status >= 400:

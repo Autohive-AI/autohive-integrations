@@ -7,7 +7,7 @@ ten read-only actions. The five account and seller actions require
 do not require an additional OAuth permission. All actions use the configured
 OAuth 1.0a connection.
 
-All requests use `https://api.trademe.co.nz`. The connection has no environment
+Normal connections use `https://api.trademe.co.nz`. The connection has no environment
 selector. Use an approved production application and production account tokens.
 Previous live verification used the sandbox. The production configuration has
 not yet been verified with live credentials.
@@ -151,8 +151,11 @@ hiveup test trademe
 ```
 
 Unit tests use mocked responses. Live tests use the SDK HTTP client and always
-target the sandbox. The live test fixture temporarily replaces `API_HOST`
-inside the test process. The deployed integration has no environment selector.
+target the sandbox. The live test fixture sets internal `ExecutionContext`
+metadata `trademe_sandbox=True`. Only the boolean `True` selects sandbox;
+normal connections use production. Stored auth environment values are ignored.
+The metadata flag is not a connection field or an action input. Tests do not
+change global API settings. This follows the Trade Me Jobs test-harness pattern.
 Live tests skip when credentials are missing. On 26 November 2026,
 the profile and three seller list tests passed against the sandbox. The seller
 listing detail test skipped because no test listing ID was set.

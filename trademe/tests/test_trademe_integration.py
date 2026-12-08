@@ -1,7 +1,5 @@
 """Read-only live tests. Sandbox credentials are required in root .env."""
 
-from unittest.mock import patch
-
 import pytest
 from autohive_integrations_sdk import ExecutionContext
 from autohive_integrations_sdk.integration import ResultType
@@ -24,9 +22,11 @@ async def live_context(env_credentials):
     }
     if not all(credentials.values()):
         pytest.skip("Trade Me sandbox credentials are missing. See trademe/README.md.")
-    with patch("trademe.trademe.API_HOST", "https://api.tmsandbox.co.nz"):
-        async with ExecutionContext(auth={"auth_type": "Custom", "credentials": credentials}) as context:
-            yield context
+    async with ExecutionContext(
+        auth={"auth_type": "Custom", "credentials": credentials},
+        metadata={"trademe_sandbox": True},
+    ) as context:
+        yield context
 
 
 async def test_profile(live_context):
