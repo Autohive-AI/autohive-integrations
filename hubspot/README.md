@@ -1745,3 +1745,11 @@ the complete run needs:
 `get_current_user` is tested with a real owner lookup and the connection metadata
 contract supplied directly to the context; this is not an OAuth installation or
 refresh test. Keep populated manifests, access tokens and reports out of git.
+
+CI loads the non-secret fixture IDs from `hubspot/tests/teamcity.env`. The connected
+account must match `HUBSPOT_TEST_PORTAL_ID`; a mismatch fails before any fixture
+lookups or mutations. Credentials continue to come from the CI connection.
+For campaign asset tests, set `HUBSPOT_TEST_CAMPAIGN_ASSETS` to a JSON object mapping
+`FORM`, `BLOG_POST`, `LANDING_PAGE` and `MARKETING_EMAIL` to their actual asset IDs.
+Unconfigured asset/conversation fixtures remain explicit skips in normal mode,
+and prevent a successful strict completeness run.

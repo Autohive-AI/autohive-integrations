@@ -1,6 +1,7 @@
 """Live tests preserve SDK behavior and require explicit sandbox permission before writes."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from autohive_integrations_sdk import FetchResponse
@@ -26,7 +27,9 @@ async def test_destructive_live_test_skips_before_reading_credentials_without_op
 
 @pytest.mark.parametrize("method", ["POST", "PATCH", "PUT", "DELETE"])
 async def test_unmarked_live_test_blocks_mutation_before_sending_http_request(method):
-    generator = live_context.__wrapped__(request_for(), lambda _: "fake-test-token")
+    generator = live_context.__wrapped__(
+        request_for(), lambda name: "fake-test-token" if name.endswith("ACCESS_TOKEN") else None
+    )
     context = await anext(generator)
     try:
         with patch("aiohttp.ClientSession") as session:
@@ -39,7 +42,7 @@ async def test_unmarked_live_test_blocks_mutation_before_sending_http_request(me
 
 @pytest.mark.parametrize("account_type", ["DEVELOPER_TEST", "STANDARD"])
 async def test_writes_require_the_separate_sandbox_token_and_developer_test_account(account_type):
-    credentials = MagicMock(return_value="fake-test-token")
+    credentials = MagicMock(side_effect=lambda name: "fake-test-token" if name.endswith("ACCESS_TOKEN") else None)
     context = MagicMock()
     sdk_fetch = AsyncMock(return_value=FetchResponse(status=200, headers={}, data={"accountType": account_type}))
     context.fetch = sdk_fetch
@@ -55,7 +58,7 @@ async def test_writes_require_the_separate_sandbox_token_and_developer_test_acco
         else:
             with pytest.raises(AssertionError, match="Writes require a developer test account"):
                 await anext(generator)
-    credentials.assert_called_once_with("HUBSPOT_SANDBOX_ACCESS_TOKEN")
+    credentials.assert_any_call("HUBSPOT_SANDBOX_ACCESS_TOKEN")
     sdk_fetch.assert_awaited_once_with("https://api.hubapi.com/account-info/v3/details")
 
 
@@ -73,3 +76,20 @@ def test_full_live_coverage_cannot_pass_for_missing_actions_or_skips(verified, s
     result = action_coverage_summary({"read": {}, "write": {}}, verified, skips)
     assert result["complete"] is complete
     assert result["missing_actions"] == sorted({"read", "write"} - verified)
+
+
+async def test_configured_fixture_account_must_match_before_tests_can_run():
+    context = MagicMock()
+    sdk_fetch = AsyncMock(
+        return_value=FetchResponse(status=200, headers={}, data={"accountType": "DEVELOPER_TEST", "portalId": 222})
+    )
+    context.fetch = sdk_fetch
+    manager = MagicMock()
+    manager.__aenter__ = AsyncMock(return_value=context)
+    manager.__aexit__ = AsyncMock(return_value=False)
+    values = {"HUBSPOT_ACCESS_TOKEN": uuid4().hex, "HUBSPOT_TEST_PORTAL_ID": "111"}
+    with patch("hubspot.tests.test_hubspot_integration.ExecutionContext", return_value=manager):
+        generator = live_context.__wrapped__(request_for(), values.get)
+        with pytest.raises(AssertionError, match="does not match the configured fixture account"):
+            await anext(generator)
+    sdk_fetch.assert_awaited_once_with("https://api.hubapi.com/account-info/v3/details")

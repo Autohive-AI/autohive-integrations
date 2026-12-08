@@ -74,9 +74,14 @@ async def live_context(request, env_credentials):
         request_config={"max_retries": 0, "timeout": 30},
     ) as context:
         sdk_fetch = context.fetch
-        if allow_writes:
+        expected_portal = env_credentials("HUBSPOT_TEST_PORTAL_ID")
+        if allow_writes or expected_portal:
             sandbox_response = await sdk_fetch("https://api.hubapi.com/account-info/v3/details")
             assert sandbox_response.data["accountType"] == "DEVELOPER_TEST", "Writes require a developer test account"
+            if expected_portal:
+                assert str(sandbox_response.data["portalId"]) == expected_portal, (
+                    "CI HubSpot connection does not match the configured fixture account"
+                )
         context.api_responses = []
 
         async def traced_fetch(url, *, method="GET", **kwargs):
@@ -1939,6 +1944,8 @@ class TestRemainingActionCoverage:
         if not campaign_id:
             pytest.skip("HUBSPOT_TEST_CAMPAIGN_ID not set")
         inputs = {"limit": 100} if action == "get_campaigns" else {"campaign_id": campaign_id}
+        if action == "get_campaign_performance" and not env_credentials("HUBSPOT_TEST_CAMPAIGN_ASSETS"):
+            pytest.skip("HUBSPOT_TEST_CAMPAIGN_ASSETS not set; attach populated campaign assets")
         result = await hubspot.execute_action(action, inputs, live_context)
         assert result.type == ResultType.ACTION, result.result
         data = result.result.data
@@ -1956,13 +1963,16 @@ class TestRemainingActionCoverage:
         campaign_id = env_credentials("HUBSPOT_TEST_CAMPAIGN_ID")
         if not campaign_id:
             pytest.skip("HUBSPOT_TEST_CAMPAIGN_ID not set")
+        expected_assets = json.loads(env_credentials("HUBSPOT_TEST_CAMPAIGN_ASSETS") or "{}")
+        if asset_type not in expected_assets:
+            pytest.skip(f"No {asset_type} fixture in HUBSPOT_TEST_CAMPAIGN_ASSETS")
         result = await hubspot.execute_action(
             "get_campaign_assets", {"campaign_id": campaign_id, "asset_type": asset_type}, live_context
         )
         assert result.type == ResultType.ACTION, result.result
         assets = result.result.data["assets"]
         assert assets, f"Attach a {asset_type} asset to the campaign fixture"
-        assert all(asset["id"] for asset in assets)
+        assert any(str(asset["id"]) == str(expected_assets[asset_type]) for asset in assets)
 
     async def test_marketing_emails_include_fixture(self, live_context, env_credentials):
         email_id = env_credentials("HUBSPOT_TEST_MARKETING_EMAIL_ID")
