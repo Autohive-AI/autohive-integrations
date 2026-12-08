@@ -103,9 +103,9 @@ The action reports that no vehicle was found for the supplied plate or VIN.
 It does not return raw provider error text, request URLs or headers.
 On `err-too-many-requests`, it waits two seconds and retries once. CarJam documents that this response is not charged.
 Other application errors and HTTP `429` responses are not retried by this integration.
-The SDK can retry transient network failures according to the supplied execution context's request configuration.
-Those failures can occur after a request was charged. Check CarJam API usage before repeating an uncertain lookup.
-Live tests disable SDK network retries.
+Vehicle queries use a separate SDK context with transport retries disabled, without changing the caller's request configuration.
+A network failure can occur after a request was charged. Check CarJam API usage before repeating an uncertain lookup.
+Only the documented uncharged application-level throttle response is retried once.
 
 The published limit is 30 requests per rolling 10 seconds per Development Connection, shared by all its API keys.
 Keep workflow traffic below this limit. See [throttling](https://www.carjam.co.nz/dev:page?t=throttling).

@@ -147,14 +147,22 @@ class GetVehicleAction(ActionHandler):
         body = {"key": context.auth["credentials"]["api_key"]}
         for attempt in range(2):
             try:
-                response = await context.fetch(
-                    f"{base_url}/api/car/",
-                    method="POST",
-                    params=params,
-                    data=body,
-                    content_type="application/x-www-form-urlencoded",
-                    headers=headers,
-                )
+                # A transport retry can repeat a charge after an uncertain response.
+                # Keep the caller's configuration unchanged for other actions.
+                async with ExecutionContext(
+                    auth=context.auth,
+                    request_config={**context.config, "max_retries": 0},
+                    metadata=context.metadata,
+                    logger=context.logger,
+                ) as vehicle_context:
+                    response = await vehicle_context.fetch(
+                        f"{base_url}/api/car/",
+                        method="POST",
+                        params=params,
+                        data=body,
+                        content_type="application/x-www-form-urlencoded",
+                        headers=headers,
+                    )
             except RateLimitError as exc:
                 delay = exc.retry_after
                 if isinstance(delay, int) and not isinstance(delay, bool) and 0 <= delay <= 86400:
