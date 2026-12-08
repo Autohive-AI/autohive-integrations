@@ -145,30 +145,32 @@ class GetVehicleAction(ActionHandler):
                 # This specific response is documented as uncharged. Never retry other application errors.
                 await asyncio.sleep(2)
                 continue
-            error = provider_error(data, environment)
-            if error is not None:
-                return error
-            idh = data.get("idh")
-            if not isinstance(idh, dict):
-                return vehicle_error("CarJam returned no basic vehicle data. Check service status.", environment)
-            header = idh.get("header")
-            if isinstance(header, dict) and header.get("not_found") in (True, 1, "1", "Y"):
-                return vehicle_not_found(environment)
-            if isinstance(header, dict) and header.get("not_assigned") in (True, 1, "1", "Y"):
-                return vehicle_error("CarJam reports that this plate is not assigned to a vehicle.", environment)
-            if not isinstance(idh.get("vehicle"), dict) or not idh["vehicle"]:
-                return vehicle_error("CarJam returned no vehicle details. Check the plate or VIN.", environment)
-            sections = list(BASE_SECTIONS)
-            for product, product_sections in PRODUCT_SECTIONS.items():
-                if params[product] == "1":
-                    sections.extend(product_sections)
-            return ActionResult(
-                data={
-                    "vehicle_data": {name: data[name] for name in sections if name in data},
-                    "environment": environment,
-                    "attribution": ATTRIBUTION,
-                }
-            )
+            break
+
+        error = provider_error(data, environment)
+        if error is not None:
+            return error
+        idh = data.get("idh")
+        if not isinstance(idh, dict):
+            return vehicle_error("CarJam returned no basic vehicle data. Check service status.", environment)
+        header = idh.get("header")
+        if isinstance(header, dict) and header.get("not_found") in (True, 1, "1", "Y"):
+            return vehicle_not_found(environment)
+        if isinstance(header, dict) and header.get("not_assigned") in (True, 1, "1", "Y"):
+            return vehicle_error("CarJam reports that this plate is not assigned to a vehicle.", environment)
+        if not isinstance(idh.get("vehicle"), dict) or not idh["vehicle"]:
+            return vehicle_error("CarJam returned no vehicle details. Check the plate or VIN.", environment)
+        sections = list(BASE_SECTIONS)
+        for product, product_sections in PRODUCT_SECTIONS.items():
+            if params[product] == "1":
+                sections.extend(product_sections)
+        return ActionResult(
+            data={
+                "vehicle_data": {name: data[name] for name in sections if name in data},
+                "environment": environment,
+                "attribution": ATTRIBUTION,
+            }
+        )
 
 
 @carjam_api.action("get_service_status")
