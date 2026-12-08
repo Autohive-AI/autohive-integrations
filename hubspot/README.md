@@ -1733,9 +1733,12 @@ the complete run needs:
 - A static contact list with at least two members and linked tasks.
 - `HUBSPOT_TEST_UNSET_SUBJECT_TICKET_ID`: a recent ticket with an actually unset
   subject, not a subject cleared to an empty string.
-- `HUBSPOT_TEST_CAMPAIGN_ID`: a campaign with a landing page, marketing email,
-  form and blog-post asset. Empty asset lists do not pass the fixture tests.
-- `HUBSPOT_TEST_MARKETING_EMAIL_ID`: the draft/email associated with that campaign.
+- `HUBSPOT_TEST_CAMPAIGN_ID`: a campaign with a landing page, form and blog-post
+  asset. Their asset lists must contain the configured IDs.
+- `HUBSPOT_TEST_MARKETING_EMAIL_ID`: an unsent draft associated with that campaign.
+  Campaign reporting includes sent marketing emails, so the live test verifies
+  that the draft exists in the email API and is excluded from campaign reporting.
+  It does not send or publish email to populate analytics.
 - `HUBSPOT_TEST_TRANSCRIPT_ID`: a stored transcript with speaker/timing/text
   utterances. Its call must be linked to the configured contact and deal and
   appear among their five latest calls.
@@ -1748,7 +1751,12 @@ refresh test. Keep populated manifests, access tokens and reports out of git.
 
 CI loads the non-secret fixture IDs from `hubspot/tests/teamcity.env`. The connected
 account must match `HUBSPOT_TEST_PORTAL_ID`; a mismatch fails before any fixture
-lookups or mutations. Credentials continue to come from the CI connection.
+lookups or mutations. The complete sandbox runner resolves
+`HUBSPOT_SANDBOX_ACCESS_TOKEN=ah:secret` through encrypted AWS Parameter Store and
+uses that same dedicated key for reads and writes, including app-owned transcript
+fixtures. The key is never stored in the repository. This mode needs the companion
+TeamCity runner change; the existing runner continues to exclude write tests.
+It reports live test results separately from combined unit + live statement coverage.
 For campaign asset tests, set `HUBSPOT_TEST_CAMPAIGN_ASSETS` to a JSON object mapping
 `FORM`, `BLOG_POST`, `LANDING_PAGE` and `MARKETING_EMAIL` to their actual asset IDs.
 Unconfigured asset/conversation fixtures remain explicit skips in normal mode,

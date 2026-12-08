@@ -1971,6 +1971,16 @@ class TestRemainingActionCoverage:
         )
         assert result.type == ResultType.ACTION, result.result
         assets = result.result.data["assets"]
+        if asset_type == "MARKETING_EMAIL":
+            # Campaign reporting includes sent emails; our fixture must remain an unsent draft.
+            emails = await hubspot.execute_action("get_marketing_emails", {"limit": 100}, live_context)
+            assert emails.type == ResultType.ACTION, emails.result
+            email = next(
+                row for row in emails.result.data["emails"] if str(row["id"]) == str(expected_assets[asset_type])
+            )
+            assert email["state"] == "DRAFT", "Use an unsent sandbox email fixture"
+            assert str(email["id"]) not in {str(asset["id"]) for asset in assets}
+            return
         assert assets, f"Attach a {asset_type} asset to the campaign fixture"
         assert any(str(asset["id"]) == str(expected_assets[asset_type]) for asset in assets)
 
