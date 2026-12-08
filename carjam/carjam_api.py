@@ -12,11 +12,13 @@ from autohive_integrations_sdk import (
     ActionResult,
     ExecutionContext,
     HTTPError,
-    Integration,
     RateLimitError,
 )
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
+
+from carjam_runtime import CarJamIntegration as Integration
+from carjam_runtime import request
 
 carjam_api = Integration.load(Path(__file__).with_name("config.json"))
 
@@ -99,7 +101,7 @@ def vehicle_error(message: str, environment: str) -> ActionError:
 
 
 def http_error(error: HTTPError, environment: str) -> ActionError:
-    """Use status numbers only; SDK exception text and headers may contain personal data."""
+    """Map provider codes and status numbers without exposing raw error data."""
     body = error.response_data
     if isinstance(body, dict):
         body = body.get("error", body)
@@ -143,26 +145,19 @@ class GetVehicleAction(ActionHandler):
             "fws": "1" if inputs.get("include_damage_warnings", False) else "0",
         }
         # Product flags use query parameters; authentication also accepts a form field.
-        # Keep the key out of URLs and URL-based SDK error logs.
+        # Keep the key out of request URLs.
         body = {"key": context.auth["credentials"]["api_key"]}
         for attempt in range(2):
             try:
-                # A transport retry can repeat a charge after an uncertain response.
-                # Keep the caller's configuration unchanged for other actions.
-                async with ExecutionContext(
-                    auth=context.auth,
-                    request_config={**context.config, "max_retries": 0},
-                    metadata=context.metadata,
-                    logger=context.logger,
-                ) as vehicle_context:
-                    response = await vehicle_context.fetch(
-                        f"{base_url}/api/car/",
-                        method="POST",
-                        params=params,
-                        data=body,
-                        content_type="application/x-www-form-urlencoded",
-                        headers=headers,
-                    )
+                response = await request(
+                    context,
+                    f"{base_url}/api/car/",
+                    method="POST",
+                    params=params,
+                    data=body,
+                    content_type="application/x-www-form-urlencoded",
+                    headers=headers,
+                )
             except RateLimitError as exc:
                 delay = exc.retry_after
                 if isinstance(delay, int) and not isinstance(delay, bool) and 0 <= delay <= 86400:
@@ -215,7 +210,7 @@ class GetServiceStatusAction(ActionHandler):
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         base_url, headers, environment = connection(context)
         try:
-            response = await context.fetch(f"{base_url}/api/availability/", method="GET", headers=headers)
+            response = await request(context, f"{base_url}/api/availability/", method="GET", headers=headers)
         except HTTPError as exc:
             return ActionError(message=f"CarJam service status returned HTTP {exc.status}.")
         except (ClientError, TimeoutError):

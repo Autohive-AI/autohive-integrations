@@ -36,7 +36,7 @@ An Account API key is not required because this integration does not purchase re
 No OAuth scopes are requested.
 
 The runtime auth envelope is `{"auth_type": "Custom", "credentials": {"api_key": "…", "environment": "test"}}`.
-The integration uses `context.fetch()` with query parameters for vehicle and product options on `/api/car/`.
+The integration uses direct `aiohttp` requests with query parameters for vehicle and product options on `/api/car/`.
 It sends the API key as a form-encoded POST field in the request body, not in the URL. The vehicle reference documents GET parameters;
 a non-billable invalid-key check also confirmed that this endpoint reads form-encoded POST keys.
 Successful POST vehicle queries and all optional request flags were also checked with an approved test key.
@@ -103,7 +103,7 @@ The action reports that no vehicle was found for the supplied plate or VIN.
 It does not return raw provider error text, request URLs or headers.
 On `err-too-many-requests`, it waits two seconds and retries once. CarJam documents that this response is not charged.
 Other application errors and HTTP `429` responses are not retried by this integration.
-Vehicle queries use a separate SDK context with transport retries disabled, without changing the caller's request configuration.
+Vehicle queries use direct HTTP requests with transport retries disabled, without changing the caller's request configuration.
 A network failure can occur after a request was charged. Check CarJam API usage before repeating an uncertain lookup.
 Only the documented uncharged application-level throttle response is retried once.
 
@@ -123,21 +123,31 @@ This integration creates no local vehicle-data cache or log, but it cannot contr
 Before production release, confirm that platform data handling meets the terms or obtain the required written consent.
 A user-provided API key does not remove these restrictions.
 
-### Known SDK privacy defects
+### Integration-local privacy protection
 
-Released SDK 2.1.0 can print HTTP error response bodies and exception details to stdout,
-and can log request URLs and JSON parsing errors before the integration receives the failure.
-Those values can contain vehicle identifiers, personal information or echoed credentials.
-Its validation errors can also return invalid credential and input values in the validation message.
-Safe handler error messages do not remove data already emitted by the SDK.
-These are unresolved SDK defects; this integration must not be described as safe from all error-log disclosure.
-Resolve them in the SDK and platform logging before production use with sensitive data.
-The integration does not patch global stdout, logging or SDK internals to hide these defects.
+SDK 2.1.0 can disclose HTTP error bodies, URLs, exception details and rejected validation values.
+CarJam avoids these paths without changing the SDK or other integrations.
 
-`tests/test_carjam_sdk_privacy_unit.py` runs the real SDK paths with synthetic private markers.
-Its five strict expected failures identify the known leaks. They are not passing privacy checks.
-Only the specific privacy-leak exception is expected: setup, transport or result-contract regressions still fail.
-If the SDK stops leaking, the strict unexpected pass fails the suite until the marker is reviewed and removed.
+Both actions use direct `aiohttp` requests. The transport does not log request URLs,
+response bodies, headers or exception details. It replaces transport and parsing exceptions
+with fixed messages and removes their original exception chains. Redirects are disabled,
+TLS verification stays enabled, and each request closes its own session.
+CarJam JSON error bodies are parsed for provider-code handling, including HTTP 200 application errors,
+but raw provider text is never returned in error messages.
+The transport disables aiohttp 3.x connection replay through `_retry_connection` and fails before
+sending if that control is unavailable. No SDK transport retries run.
+
+`CarJamIntegration` keeps the SDK's authentication, input and output validation rules.
+Before returning a validation failure, it replaces the SDK message with a fixed message
+for the failure source. Rejected values, unexpected field names and unknown action names
+are excluded. Valid actions and validation sources retain the SDK result contract.
+No global logging, stdout or SDK functions are patched.
+
+`tests/test_carjam_sdk_privacy_unit.py` checks both actions with synthetic private markers.
+Transport failures and authentication, input and output validation failures must exclude
+those markers from returned errors, stdout, stderr and logs. These tests pass normally;
+there are no privacy expected-failure markers.
+These protections do not change Autohive platform retention or the CarJam data-use requirements above.
 
 ## Development and tests
 
