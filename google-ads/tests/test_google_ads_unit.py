@@ -480,3 +480,26 @@ async def test_actions_require_platform_access_token(make_context, action, input
     assert result.type == ResultType.ACTION_ERROR
     assert "Access token is required" in result.result.message
     create_client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "strategy, field, option",
+    [
+        ("MAXIMIZE_CLICKS", "target_spend", "cpc_bid_ceiling_micros"),
+        ("TARGET_SPEND", "target_spend", "target_spend_micros"),
+        ("MAXIMIZE_CONVERSIONS", "maximize_conversions", "target_cpa_micros"),
+    ],
+)
+@pytest.mark.parametrize("constraint", [None, 1_500_000])
+async def test_create_campaign_automated_bidding(make_context, ads_client, strategy, field, option, constraint):
+    inputs = {**CAMPAIGN_INPUTS, "bidding_strategy": strategy, "start_date": "2026-12-10"}
+    if constraint is not None:
+        inputs[option] = constraint
+
+    result = await google_ads.execute_action("create_campaign", inputs, make_context(auth=AUTH))
+
+    assert result.type == ResultType.ACTION
+    campaign = _sent_campaign(ads_client.campaign)
+    assert campaign._pb.WhichOneof("campaign_bidding_strategy") == field
+    assert getattr(getattr(campaign, field), option) == (constraint or 0)
+    ads_client.campaign.mutate_campaigns.assert_called_once()

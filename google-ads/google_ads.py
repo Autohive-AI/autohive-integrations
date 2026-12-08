@@ -628,7 +628,7 @@ class CreateCampaignAction(ActionHandler):
                     campaign.target_spend.target_spend_micros = target_spend_micros
                 else:
                     # Enable strategy without specific target (Google optimizes automatically)
-                    client.copy_from(campaign.target_spend, client.get_type("TargetSpend")())
+                    client.copy_from(campaign.target_spend, client.get_type("TargetSpend"))
             elif bidding_strategy == "MAXIMIZE_CONVERSIONS":
                 # MAXIMIZE_CONVERSIONS with optional target CPA
                 target_cpa_micros = inputs.get("target_cpa_micros")
@@ -638,16 +638,16 @@ class CreateCampaignAction(ActionHandler):
                     # Enable strategy without specific target CPA
                     client.copy_from(
                         campaign.maximize_conversions,
-                        client.get_type("MaximizeConversions")(),
+                        client.get_type("MaximizeConversions"),
                     )
             elif bidding_strategy == "MAXIMIZE_CLICKS":
-                # MAXIMIZE_CLICKS with optional bid ceiling
+                # Google represents Maximize Clicks as TargetSpend.
                 cpc_bid_ceiling_micros = inputs.get("cpc_bid_ceiling_micros")
                 if cpc_bid_ceiling_micros is not None:
-                    campaign.maximize_clicks.cpc_bid_ceiling_micros = cpc_bid_ceiling_micros
+                    campaign.target_spend.cpc_bid_ceiling_micros = cpc_bid_ceiling_micros
                 else:
                     # Enable strategy without bid ceiling
-                    client.copy_from(campaign.maximize_clicks, client.get_type("MaximizeClicks")())
+                    client.copy_from(campaign.target_spend, client.get_type("TargetSpend"))
 
             # Network settings
             campaign.network_settings.target_google_search = True

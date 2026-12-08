@@ -36,6 +36,9 @@ Ads API access approved for the accounts being queried. Google retired developer
 tokens on 9 September 2026; API access levels now belong to that Cloud project.
 See [Google's migration guide](https://developers.google.com/google-ads/api/docs/api-policy/developer-token).
 
+`MAXIMIZE_CLICKS` uses Google Ads' `TargetSpend` bidding strategy and supports
+an optional `cpc_bid_ceiling_micros` limit.
+
 ### Account IDs
 
 Most actions require two IDs:
