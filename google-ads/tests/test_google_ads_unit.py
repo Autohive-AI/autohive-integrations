@@ -10,6 +10,7 @@ Run with:
 
 import os
 import sys
+import importlib.util
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
@@ -23,16 +24,12 @@ from google.auth.exceptions import RefreshError
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-os.environ.setdefault("ADWORDS_DEVELOPER_TOKEN", "test-developer-token")
-os.environ.setdefault("ADWORDS_CLIENT_ID", "test-client-id")
-os.environ.setdefault("ADWORDS_CLIENT_SECRET", "test-client-secret")
-
 import google_ads as google_ads_module  # noqa: E402
 from google_ads import _to_campaign_date_time, google_ads  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
-AUTH = {"auth_type": "PlatformOauth2", "credentials": {"refresh_token": uuid4().hex}}
+AUTH = {"auth_type": "PlatformOauth2", "credentials": {"access_token": uuid4().hex}}
 CAMPAIGN_INPUTS = {
     "login_customer_id": "1111111111",
     "customer_id": "2222222222",
@@ -46,8 +43,8 @@ def ads_client():
     """Real offline client with mocked services; captures the operations sent to each mutate call."""
     client = GoogleAdsClient(
         credentials=AnonymousCredentials(),
-        developer_token=uuid4().hex,
         use_proto_plus=True,
+        version="v24",
     )
 
     budget_service = MagicMock(name="CampaignBudgetService")
@@ -292,7 +289,7 @@ async def test_create_rsa_names_every_over_limit_item(make_context, ads_client):
     assert result.type == ResultType.ACTION_ERROR
     for expected in ("headline 1 is 31", "headline 3 is 33", "description 1 is 91"):
         assert expected in result.result.message
-    for text in (*inputs["headlines"], *inputs["descriptions"], AUTH["credentials"]["refresh_token"]):
+    for text in (*inputs["headlines"], *inputs["descriptions"], AUTH["credentials"]["access_token"]):
         assert text not in result.result.message
     ads_client.ad_group_ad.mutate_ad_group_ads.assert_not_called()
 
@@ -376,20 +373,20 @@ async def test_create_rsa_defers_dynamic_text_validation_to_google(make_context,
         ({"ad_group_id": ""}, "ad_group_id"),
     ],
 )
-async def test_create_rsa_rejects_invalid_inputs_before_oauth_refresh(make_context, overrides, expected):
-    with patch("google.ads.googleads.oauth2.InstalledAppCredentials.refresh") as refresh:
+async def test_create_rsa_rejects_invalid_inputs_before_client_creation(make_context, overrides, expected):
+    with patch.object(google_ads_module, "_get_google_ads_client") as create_client:
         result = await google_ads.execute_action(
             "create_responsive_search_ad", {**RSA_INPUTS, **overrides}, make_context(auth=AUTH)
         )
 
     assert result.type == ResultType.ACTION_ERROR
     assert expected in result.result.message
-    refresh.assert_not_called()
+    create_client.assert_not_called()
 
 
 async def test_create_rsa_valid_inputs_still_authenticate(make_context):
     with patch(
-        "google.ads.googleads.oauth2.InstalledAppCredentials.refresh",
+        "google_ads._get_google_ads_client",
         side_effect=RefreshError("sensitive provider response"),
     ):
         result = await google_ads.execute_action("create_responsive_search_ad", RSA_INPUTS, make_context(auth=AUTH))
@@ -436,3 +433,50 @@ async def test_rsa_rejects_excess_assets(make_context, ads_client, field, count)
     assert result.type == ResultType.VALIDATION_ERROR
     assert field in str(result.result)
     ads_client.ad_group_ad.mutate_ad_group_ads.assert_not_called()
+
+
+# ---- Platform-managed OAuth ----
+
+
+def test_import_without_authentication_environment_variables(monkeypatch):
+    for key in list(os.environ):
+        if key.startswith(("ADWORDS_", "GOOGLE_ADS_")):
+            monkeypatch.delenv(key)
+    spec = importlib.util.spec_from_file_location("google_ads_without_env", google_ads_module.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.google_ads is not None
+
+
+def test_client_uses_platform_access_token_without_refresh_or_developer_credentials():
+    token = AUTH["credentials"]["access_token"]
+    with patch("google.oauth2.credentials.Credentials.refresh") as refresh:
+        client = google_ads_module._get_google_ads_client(token, "1111111111")
+        headers = {}
+        client.credentials.before_request(MagicMock(), "POST", "https://googleads.googleapis.com", headers)
+        client.get_service("GoogleAdsService")
+
+    assert headers["authorization"] == f"Bearer {token}"
+    assert client.credentials.refresh_token is None
+    assert client.credentials.client_id is None
+    assert client.credentials.client_secret is None
+    assert client.developer_token is None
+    assert client.login_customer_id == "1111111111"
+    assert client.version == "v24"
+    refresh.assert_not_called()
+
+
+@pytest.mark.parametrize("credentials", [{}, {"refresh_token": uuid4().hex}, {"access_token": ""}])  # nosec B105
+@pytest.mark.parametrize(
+    "action, inputs",
+    [("get_accessible_accounts", {}), ("create_campaign", CAMPAIGN_INPUTS)],
+)
+async def test_actions_require_platform_access_token(make_context, action, inputs, credentials):
+    with patch.object(google_ads_module, "_get_google_ads_client") as create_client:
+        result = await google_ads.execute_action(
+            action, inputs, make_context(auth={"auth_type": "PlatformOauth2", "credentials": credentials})
+        )
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert "Access token is required" in result.result.message
+    create_client.assert_not_called()

@@ -1,46 +1,33 @@
-import os
 import logging
 import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Dict, Any, Optional
 from unicodedata import east_asian_width
 from zoneinfo import ZoneInfo
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
-
-# Setup environment variables
-from dotenv import load_dotenv  # noqa: E402
-
-load_dotenv()
-
-try:
-    DEVELOPER_TOKEN = os.environ["ADWORDS_DEVELOPER_TOKEN"]
-    CLIENT_ID = os.environ["ADWORDS_CLIENT_ID"]
-    CLIENT_SECRET = os.environ["ADWORDS_CLIENT_SECRET"]
-except KeyError as e:
-    logger.error(f"Error loading environment variables: {str(e)}")
-    raise
-
-from enum import Enum  # noqa: E402
-import proto  # noqa: E402
-from autohive_integrations_sdk import (  # noqa: E402
+from enum import Enum
+import proto
+from autohive_integrations_sdk import (
     ActionError,
     ActionHandler,
     ExecutionContext,
     Integration,
     ActionResult,
 )
-from google.ads.googleads.client import GoogleAdsClient  # noqa: E402
-from google.ads.googleads.errors import GoogleAdsException  # noqa: E402
-from google.auth.exceptions import RefreshError  # noqa: E402
-from google.api_core import protobuf_helpers  # noqa: E402
+from google.ads.googleads.client import GoogleAdsClient
+from google.ads.googleads.errors import GoogleAdsException
+from google.auth.exceptions import RefreshError
+from google.oauth2.credentials import Credentials
+from google.api_core import protobuf_helpers
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
 
 # Load integration configuration
-google_ads = Integration.load()
+google_ads = Integration.load(Path(__file__).with_name("config.json"))
 
-GOOGLE_OAUTH_ENDPOINT = "https://oauth2.googleapis.com/token"
 RSA_HEADLINE_MAX = 30
 RSA_DESCRIPTION_MAX = 90
 RSA_PATH_MAX = 15
@@ -72,27 +59,21 @@ def micros_to_currency(micros):
     return float(micros) / 1000000 if micros is not None else "N/A"
 
 
-def _get_google_ads_client(refresh_token: str, login_customer_id: Optional[str] = None) -> GoogleAdsClient:
-    """Initialize and return a Google Ads API client."""
-    credentials = {
-        "developer_token": DEVELOPER_TOKEN,
-        "token_uri": GOOGLE_OAUTH_ENDPOINT,
-        "client_id": CLIENT_ID,
-        "client_secret": CLIENT_SECRET,
-        "refresh_token": refresh_token,
-        "use_proto_plus": True,
-    }
-    if login_customer_id:
-        credentials["login_customer_id"] = login_customer_id
-
-    return GoogleAdsClient.load_from_dict(credentials)
+def _get_google_ads_client(access_token: str, login_customer_id: Optional[str] = None) -> GoogleAdsClient:
+    """Use the platform's access token; OAuth refresh belongs to Autohive."""
+    return GoogleAdsClient(
+        credentials=Credentials(token=access_token),
+        login_customer_id=login_customer_id or None,
+        use_proto_plus=True,
+        version="v24",
+    )
 
 
 def _validate_auth_and_inputs(inputs: Dict[str, Any], context: ExecutionContext) -> tuple:
     """Validate authentication and extract common inputs."""
-    refresh_token = context.auth.get("credentials", {}).get("refresh_token")
-    if not refresh_token:
-        raise GoogleAdsInputError("Refresh token is required for authentication with Google Ads API")
+    access_token = context.auth.get("credentials", {}).get("access_token")
+    if not access_token:
+        raise GoogleAdsInputError("Access token is required for authentication with Google Ads API")
 
     login_customer_id = inputs["login_customer_id"]
     customer_id = inputs["customer_id"]
@@ -102,7 +83,7 @@ def _validate_auth_and_inputs(inputs: Dict[str, Any], context: ExecutionContext)
     if not customer_id:
         raise GoogleAdsInputError("Customer ID is required")
 
-    return refresh_token, login_customer_id, customer_id
+    return access_token, login_customer_id, customer_id
 
 
 def _validate_rsa_inputs(inputs: Dict[str, Any]) -> None:
@@ -424,13 +405,13 @@ class GetAccessibleAccountsAction(ActionHandler):
     """Action handler for listing accessible Google Ads accounts."""
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
-        refresh_token = context.auth.get("credentials", {}).get("refresh_token")
-        if not refresh_token:
-            return ActionError(message="Refresh token is required for authentication with Google Ads API")
+        access_token = context.auth.get("credentials", {}).get("access_token")
+        if not access_token:
+            return ActionError(message="Access token is required for authentication with Google Ads API")
 
         try:
             # 1. List accessible customers (no login_customer_id needed)
-            client = _get_google_ads_client(refresh_token, None)
+            client = _get_google_ads_client(access_token, None)
             customer_service = client.get_service("CustomerService")
 
             response = customer_service.list_accessible_customers()
@@ -454,7 +435,7 @@ class GetAccessibleAccountsAction(ActionHandler):
             for account in accounts:
                 try:
                     # Re-initialize client specifically for this customer
-                    sub_client = _get_google_ads_client(refresh_token, account["customer_id"])
+                    sub_client = _get_google_ads_client(access_token, account["customer_id"])
                     google_ads_service = sub_client.get_service("GoogleAdsService")
 
                     query = """
@@ -491,8 +472,8 @@ class RetrieveCampaignMetricsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -526,8 +507,8 @@ class RetrieveKeywordMetricsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -565,8 +546,8 @@ class CreateCampaignAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -714,8 +695,8 @@ class UpdateCampaignAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -779,8 +760,8 @@ class RemoveCampaignAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -829,8 +810,8 @@ class CreateAdGroupAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -894,9 +875,9 @@ class CreateResponsiveSearchAdAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
             _validate_rsa_inputs(inputs)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -980,8 +961,8 @@ class AddKeywordsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1058,8 +1039,8 @@ class GenerateKeywordIdeasAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1144,8 +1125,8 @@ class GenerateKeywordHistoricalMetricsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1228,8 +1209,8 @@ class RetrieveAdGroupMetricsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1342,8 +1323,8 @@ class RetrieveAdMetricsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1468,8 +1449,8 @@ class RetrieveSearchTermsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1585,8 +1566,8 @@ class GetActiveAdUrlsAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1674,8 +1655,8 @@ class AddNegativeKeywordsToCampaignAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1753,8 +1734,8 @@ class AddNegativeKeywordsToAdGroupAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1835,8 +1816,8 @@ class UpdateAdGroupAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1905,8 +1886,8 @@ class RemoveAdGroupAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -1956,8 +1937,8 @@ class UpdateKeywordAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -2024,8 +2005,8 @@ class RemoveKeywordAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -2079,8 +2060,8 @@ class UpdateAdAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -2142,8 +2123,8 @@ class RemoveAdAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:
@@ -2195,8 +2176,8 @@ class GenerateKeywordForecastAction(ActionHandler):
 
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
-            refresh_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
-            client = _get_google_ads_client(refresh_token, login_customer_id)
+            access_token, login_customer_id, customer_id = _validate_auth_and_inputs(inputs, context)
+            client = _get_google_ads_client(access_token, login_customer_id)
         except GoogleAdsInputError as e:
             return ActionError(message=str(e))
         except (GoogleAdsException, RefreshError) as e:

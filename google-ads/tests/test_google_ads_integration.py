@@ -11,23 +11,16 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def live_ads(env_credentials, monkeypatch):
-    settings = {name: f"ADWORDS_{name}" for name in ("DEVELOPER_TOKEN", "CLIENT_ID", "CLIENT_SECRET")}
-    names = [*settings.values(), "GOOGLE_ADS_REFRESH_TOKEN"]
-    credentials = {name: env_credentials(name) for name in names}
-    missing = [name for name, value in credentials.items() if not value]
-    if missing:
-        pytest.skip(f"Missing Google Ads credentials: {', '.join(missing)}")
+    token = env_credentials("GOOGLE_ADS_ACCESS_TOKEN")
+    if not token:
+        pytest.skip("Set GOOGLE_ADS_ACCESS_TOKEN to a current platform OAuth access token")
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     module = import_module("google_ads")
-    # Unit tests may have imported the module with dummy settings.
-    for attribute, name in settings.items():
-        monkeypatch.setattr(module, attribute, credentials[name])
-
     context = ExecutionContext(
         auth={
             "auth_type": "PlatformOauth2",
-            "credentials": {"refresh_token": credentials["GOOGLE_ADS_REFRESH_TOKEN"]},
+            "credentials": {"access_token": token},
         }
     )
     return module.google_ads, context

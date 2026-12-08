@@ -9,7 +9,6 @@ TEST_AUTH = {
     "auth_type": "PlatformOauth2",
     "credentials": {
         "access_token": os.environ.get("GOOGLE_ADS_ACCESS_TOKEN", ""),
-        "refresh_token": os.environ.get("GOOGLE_ADS_REFRESH_TOKEN", ""),
     },
 }
 
