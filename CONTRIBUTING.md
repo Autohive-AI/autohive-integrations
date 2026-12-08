@@ -285,6 +285,47 @@ See the SDK's [Integration Structure Reference](https://github.com/autohive-ai/i
 
 All CI checks must pass before merge.
 
+### Troubleshooting fork CI and stale approvals
+
+#### TeamCity does not discover an external contributor’s PR
+
+TeamCity currently filters integration PRs to member authors. An external contributor’s fork PR can therefore pass GitHub Actions but remain blocked on the required `Live Tests (Integrations)` check. Confirm the current TeamCity configuration before using this workaround.
+
+After reviewing the code and test configuration for safety:
+
+1. Record the exact PR head SHA you reviewed. Review any code that the CI build will execute before allowing it access to credentials.
+2. With maintainer authorization, push that exact commit to a temporary branch in `Autohive-AI/autohive-integrations`, following the repository’s branch naming convention. Do not squash, rebase, or add a commit.
+3. With authorization to run credential-bearing CI, manually run the TeamCity integration build against the internal branch.
+4. Verify that TeamCity built the expected SHA and published the required status against that SHA in the upstream repository. Confirm that the original PR recognizes the result.
+5. Inspect test counts and skips. A successful build does not prove that the changed action was exercised.
+
+This approach worked for [PR #599](https://github.com/Autohive-AI/autohive-integrations/pull/599): the status published for the identical commit satisfied the original fork PR’s required check. It depends on the status context, publishing application, and repository matching the branch protection requirements.
+
+An internal branch does not make untrusted code safe. Do not loosen fork restrictions or expose credentials to unreviewed code to unblock CI.
+
+If the PR head changes, review and test the new commit. A passing result for a different SHA is insufficient. Keep the original PR to preserve its discussion and contributor history; a replacement PR is not required when this workaround succeeds. After merge, remove the temporary branch when it is no longer needed and deletion is authorized.
+
+#### GitHub repeatedly dismisses fresh approvals
+
+GitHub can legitimately dismiss approvals when the reviewed changes or merge base change. Investigate if it repeatedly dismisses fresh approvals with **“The merge-base changed after approval”** despite unchanged branch tips.
+
+Before taking recovery action:
+
+1. Record the PR head SHA and the current target branch SHA.
+2. Compute their merge base and compare the resulting diff with the PR’s displayed changes.
+3. Inspect the timeline for pushes, target-branch changes, and review dismissals. Distinguish automatic stale-review dismissals from manual dismissals.
+
+In PR #599, the PR comparison included changes already on `master`, while a fresh comparison showed only the expected Google Ads changes. Closing and reopening the PR cleared the blockage without changing the reviewed commit or weakening branch protection.
+
+If the same symptoms occur, a maintainer can try closing and reopening the PR. Afterward, verify that:
+
+- The target branch and head SHA are unchanged.
+- The PR shows the expected changes.
+- Required checks still apply to the head SHA.
+- The required approval is present; request a fresh approval if needed.
+
+Closing and reopening is an observed workaround, not a guaranteed fix or proof of a specific GitHub internal fault. If the problem persists, retain the SHAs and timeline evidence for further investigation rather than disabling stale-review protection or bypassing merge requirements.
+
 ## Deployment packages
 
 Every merge to `master` runs `Package integrations for Autohive`. The workflow
