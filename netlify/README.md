@@ -142,7 +142,7 @@ Creates a new deployment with files.
 
 **Inputs:**
 - `site_id` (required): The ID of the site
-- `zip_file` (optional): Platform ZIP attachment containing the complete site
+- `file` (optional): Platform ZIP attachment containing the complete site
 - `files` (optional): Object mapping site-root-relative file paths to text content
   - Example: `{"/index.html": "<html>...</html>", "/style.css": "body {...}"}`
   - The leading slash is optional — `index.html` and `/index.html` are equivalent
@@ -164,7 +164,7 @@ Creates a new deployment with files.
 }
 ```
 
-Attach a complete site ZIP using `zip_file` (a platform file input), or provide the existing
+Attach a complete site ZIP using `file` (the platform-recognized file input), or provide the existing
 `files` text mapping. Supply exactly one. ZIP attachments preserve generated HTML and
 binary assets without agent-side text or base64 conversion. The platform supplies the
 file object's `name`, `contentType`, and base64 `content`; the integration decodes it
@@ -303,3 +303,7 @@ pytest netlify/tests/test_netlify_integration.py::TestZipDeployLifecycle -m "int
 - Check file paths start with `/`
 - Verify file content is valid
 - Ensure files are not too large
+
+Destructive live tests run sequentially and wait 65 seconds before each test so site
+and deploy creation stay within Netlify's per-minute quota. Do not run them in parallel
+on the same account. Read-only tests have no added delay.

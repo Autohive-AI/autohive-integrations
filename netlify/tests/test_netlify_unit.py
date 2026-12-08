@@ -841,7 +841,7 @@ async def test_create_deploy_zip_preserves_generated_html_and_binary_bytes():
         [{"id": "d1"}, {"id": "d1", "state": "processing", "deploy_ssl_url": "https://d1.netlify.app"}]
     )
     ctx.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": "test_token"}}  # nosec B105
-    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "file": attachment}, ctx)
     assert result.type == ResultType.ACTION
     assert result.result.data["deploy_url"] == "https://d1.netlify.app"
     assert result.result.data["deploy"]["state"] == "processing"
@@ -858,7 +858,7 @@ async def test_create_deploy_zip_rejects_invalid_content_before_fetch(content):
     attachment, _ = zip_attachment()
     attachment["content"] = content
     ctx = make_ctx({})
-    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "file": attachment}, ctx)
     assert result.type == ResultType.ACTION_ERROR
     ctx.fetch.assert_not_awaited()
 
@@ -868,7 +868,7 @@ async def test_create_deploy_rejects_both_inputs():
     attachment, _ = zip_attachment()
     ctx = make_ctx({})
     result = await netlify_integration.execute_action(
-        "create_deploy", {"site_id": "s1", "zip_file": attachment, "files": {}}, ctx
+        "create_deploy", {"site_id": "s1", "file": attachment, "files": {}}, ctx
     )
     assert result.type == ResultType.ACTION_ERROR
     assert "exactly one" in result.result.message
@@ -879,7 +879,7 @@ async def test_create_deploy_rejects_both_inputs():
 async def test_create_deploy_zip_missing_id():
     attachment, _ = zip_attachment()
     ctx = make_ctx({})
-    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "file": attachment}, ctx)
     assert result.type == ResultType.ACTION_ERROR
     assert "deploy ID" in result.result.message
     assert ctx.fetch.await_count == 1
@@ -891,7 +891,34 @@ async def test_create_deploy_zip_upload_failure():
 
     attachment, _ = zip_attachment()
     ctx = make_ctx_error(HTTPError(500, "Upload failed"))
-    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "zip_file": attachment}, ctx)
+    result = await netlify_integration.execute_action("create_deploy", {"site_id": "s1", "file": attachment}, ctx)
     assert result.type == ResultType.ACTION_ERROR
     assert "creating ZIP deploy" in result.result.message
     assert ctx.fetch.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("destructive", [False, True])
+async def test_live_context_paces_only_destructive_tests(monkeypatch, pytestconfig, destructive):
+    from contextlib import aclosing
+
+    from autohive_integrations_sdk import ExecutionContext
+
+    pytestconfig.addinivalue_line("markers", "integration: live API tests")
+    pytestconfig.addinivalue_line("markers", "destructive: live tests that mutate data")
+    from netlify.tests.test_netlify_integration import live_context
+
+    sleep = AsyncMock()
+    monkeypatch.setattr("netlify.tests.test_netlify_integration.asyncio.sleep", sleep)
+    request = MagicMock()
+    request.node.get_closest_marker.return_value = object() if destructive else None
+    fixture = live_context.__wrapped__(lambda name: "test-token", request)
+    async with aclosing(fixture):
+        context = await anext(fixture)
+        assert isinstance(context, ExecutionContext)
+        assert context.auth["credentials"]["access_token"] == "test-token"
+    request.node.get_closest_marker.assert_called_once_with("destructive")
+    if destructive:
+        sleep.assert_awaited_once_with(65)
+    else:
+        sleep.assert_not_awaited()

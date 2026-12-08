@@ -136,12 +136,11 @@
           },
           "files": {
             "type": "object",
-            "description": "Files to deploy, as a mapping of site-root-relative path to file content, e.g. {\"/index.html\": \"<html>...</html>\"}. A leading slash is optional and added if missing. Text content only; local paths are not read. Supply exactly one of files or zip_file."
+            "description": "Files to deploy, as a mapping of site-root-relative path to file content, e.g. {\"/index.html\": \"<html>...</html>\"}. A leading slash is optional and added if missing. Text content only; local paths are not read. Supply exactly one of files or file."
           },
-          "zip_file": {
+          "file": {
             "type": "object",
-            "format": "file",
-            "description": "Attach a ZIP containing the complete site, with index.html at the archive root. Preserves generated files and binary assets. Supply exactly one of zip_file or files.",
+            "description": "Attach a ZIP containing the complete site, with index.html at the archive root. Preserves generated files and binary assets. Supply exactly one of file or files.",
             "properties": {
               "name": {
                 "type": "string"

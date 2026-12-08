@@ -65,12 +65,15 @@ async def fetch_deployed_page(url, attempts=10, delay=3):
 
 
 @pytest_asyncio.fixture
-async def live_context(env_credentials):
+async def live_context(env_credentials, request):
     token = env_credentials("NETLIFY_ACCESS_TOKEN")
     if not token:
         pytest.skip("NETLIFY_ACCESS_TOKEN not set — skipping integration tests")
     auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": token}}
     async with ExecutionContext(auth=auth) as context:
+        # Each destructive test creates at most one site and one deploy; let the quota window clear.
+        if request.node.get_closest_marker("destructive"):
+            await asyncio.sleep(65)
         yield context
 
 
@@ -502,7 +505,7 @@ class TestZipDeployLifecycle:
                 "create_deploy",
                 {
                     "site_id": site_id,
-                    "zip_file": {
+                    "file": {
                         "name": "site.zip",
                         "contentType": "application/zip",
                         "content": base64.b64encode(buffer.getvalue()).decode("ascii"),

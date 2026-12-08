@@ -207,15 +207,15 @@ class CreateDeployAction(ActionHandler):
         step = "preparing file digests"
         try:
             site_id = inputs["site_id"]
-            if ("files" in inputs) == ("zip_file" in inputs):
-                raise ValueError("Supply exactly one of files or zip_file.")
+            if ("files" in inputs) == ("file" in inputs):
+                raise ValueError("Supply exactly one of files or file.")
 
-            zip_file = inputs.get("zip_file")
-            if zip_file is not None:
+            file = inputs.get("file")
+            if file is not None:
                 step = "reading ZIP attachment"
-                archive = base64.b64decode(zip_file["content"], validate=True)
+                archive = base64.b64decode(file["content"], validate=True)
                 if not is_zipfile(BytesIO(archive)):
-                    raise ValueError("zip_file must contain a valid ZIP archive.")
+                    raise ValueError("file must contain a valid ZIP archive.")
                 step = f"creating ZIP deploy for site {site_id}"
                 response = await context.fetch(
                     f"{NETLIFY_API_BASE_URL}/sites/{site_id}/deploys",
