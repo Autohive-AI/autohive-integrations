@@ -65,7 +65,7 @@ This is not complete-ad validation: Descriptions.Type remains unconfirmed.
 
 ## Verification
 
-52 mocked tests pass. Live sandbox checks passed for list_positions,
+55 mocked tests pass. Live sandbox checks passed for list_positions,
 list_companies, get_job_listing_options, get_job_categories, get_job_locations,
 list_position_packages and the corrected rich validate_position request.
 Create Company succeeded during sandbox testing; subsequent calls
@@ -111,7 +111,8 @@ positions and companies; write permission is needed for company creation and
 validation POST requests.
 
 List actions return one page; increase page explicitly. An empty result can have
-PageSize zero. No automatic retries are performed. HTTP 429 is surfaced for callers
+PageSize zero. SDK 2.1.0 retries transient network errors up to three times by default
+(up to four transport attempts per request). The integration adds no retry loop. HTTP 429 is surfaced for callers
 to retry later; authenticated calls are subject to provider rate limits.
 
 Run credentialed read/validation tests separately from offline unit tests:

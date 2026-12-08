@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 from autohive_integrations_sdk import FetchResponse
 from autohive_integrations_sdk.integration import ResultType
@@ -61,6 +63,7 @@ async def test_validate_is_always_dry_run(mock_context):
     mock_context.fetch.return_value = response({})
     result = await trademe_jobs.execute_action("validate_position", {"title": "Engineer"}, mock_context)
     assert result.type == ResultType.ACTION
+    mock_context.fetch.assert_awaited_once()
     assert mock_context.fetch.call_args.kwargs["params"] == {"dry_run": "true"}
 
 
@@ -70,6 +73,34 @@ async def test_validate_preserves_existing_state(mock_context):
     assert result.type == ResultType.ACTION
     assert mock_context.fetch.call_args.kwargs["json"]["PublishedState"] == "External"
     assert mock_context.fetch.call_args.kwargs["params"]["dry_run"] == "true"
+
+
+@pytest.mark.parametrize(
+    "listing_changes,expected_key",
+    [
+        (None, "existing-video"),
+        ([{"ReferenceId": "UPDATED"}], "existing-video"),
+        ([{"VideoKey": "replacement-video"}], "replacement-video"),
+    ],
+)
+async def test_validate_preserves_nested_video_unless_overridden(mock_context, listing_changes, expected_key):
+    existing = position("External")
+    existing["Listings"][0]["Video"] = {"VideoKey": "existing-video", "Thumbnails": [{"Url": "read-only"}]}
+    original = deepcopy(existing)
+    mock_context.fetch.side_effect = [response(existing), response({})]
+    inputs = {"position_id": 12}
+    if listing_changes is not None:
+        inputs["position_listings"] = listing_changes
+    result = await trademe_jobs.execute_action("validate_position", inputs, mock_context)
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.await_count == 2
+    first, second = mock_context.fetch.call_args_list
+    assert first.kwargs["method"] == "GET"
+    assert second.kwargs["method"] == "POST" and second.kwargs["params"] == {"dry_run": "true"}
+    listing = second.kwargs["json"]["PositionListings"][0]
+    assert listing["VideoKey"] == expected_key
+    assert "Video" not in listing
+    assert existing == original
 
 
 @pytest.mark.parametrize(
@@ -93,7 +124,12 @@ async def test_options_aggregate_four_catalogues(mock_context):
     mock_context.fetch.side_effect = [response([{"Value": str(i)}]) for i in range(4)]
     result = await trademe_jobs.execute_action("get_job_listing_options", {}, mock_context)
     assert result.type == ResultType.ACTION
-    assert len(result.result.data["options"]) == 4
+    assert result.result.data["options"] == {
+        "employment_types": [{"Value": "0"}],
+        "employment_duration_types": [{"Value": "1"}],
+        "pay_types": [{"Value": "2"}],
+        "application_modes": [{"Value": "3"}],
+    }
     assert [c.args[0].rsplit("/", 1)[-1] for c in mock_context.fetch.call_args_list] == [
         "EmploymentTypes.json",
         "EmploymentDurationTypes.json",

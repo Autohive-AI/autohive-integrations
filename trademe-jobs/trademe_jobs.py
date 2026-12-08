@@ -215,6 +215,9 @@ LISTING_FIELDS = (
 def clean_listing(value):
     """Copy writable fields only, dropping read-only listing and branding response metadata."""
     listing = {k: deepcopy(v) for k, v in value.items() if k in LISTING_FIELDS and v is not None}
+    video = value.get("Video")
+    if "VideoKey" not in listing and isinstance(video, dict) and video.get("VideoKey") is not None:
+        listing["VideoKey"] = video["VideoKey"]
     if "Promotions" in listing:
         promo = listing["Promotions"]
         promo = {
