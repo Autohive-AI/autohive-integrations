@@ -151,7 +151,7 @@ async def request(context: ExecutionContext, path, *, method="GET", params=None,
 @trademe_jobs.action("list_positions")
 class ListPositionsAction(ActionHandler):
     async def execute(self, inputs, context):
-        params = {"page": inputs.get("page", 1), "rows": inputs.get("rows", 20)}
+        params = {"page": int(inputs.get("page", 1)), "rows": int(inputs.get("rows", 20))}
         filters = {
             "archived": inputs.get("archived"),
             "current": inputs.get("current"),
@@ -159,7 +159,7 @@ class ListPositionsAction(ActionHandler):
         }
         for field, value in filters.items():
             if value is not None:
-                params[field] = str(value).lower() if isinstance(value, bool) else value
+                params[field] = str(value).lower() if isinstance(value, bool) else int(value)
         data = await request(context, "Jobs/Positions", params=params)
         if isinstance(data, ActionError):
             return data
@@ -180,7 +180,7 @@ class ListPositionsAction(ActionHandler):
 @trademe_jobs.action("get_position")
 class GetPositionAction(ActionHandler):
     async def execute(self, inputs, context):
-        data = await request(context, f"Jobs/Positions/{inputs['position_id']}")
+        data = await request(context, f"Jobs/Positions/{int(inputs['position_id'])}")
         if isinstance(data, ActionError):
             return data
         return action_result(context, data={"position": data})
@@ -317,6 +317,7 @@ async def validate_position_request(payload, context):
     existing = None
     position_id = payload.get("position_id")
     if position_id is not None:
+        position_id = int(position_id)
         existing = await request(context, f"Jobs/Positions/{position_id}")
         if isinstance(existing, ActionError):
             return existing
@@ -426,5 +427,5 @@ class ListPositionPackagesAction(ActionHandler):
             "position_id": inputs.get("position_id"),
             "return_metadata": inputs.get("return_metadata", True),
         }
-        params = {k: str(v).lower() if isinstance(v, bool) else v for k, v in params.items() if v is not None}
+        params = {k: str(v).lower() if isinstance(v, bool) else int(v) for k, v in params.items() if v is not None}
         return await lookup(context, "Jobs/Catalogue/PositionPackages", "packages", params)

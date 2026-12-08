@@ -1,7 +1,7 @@
 {
   "name": "Trade Me Jobs",
   "display_name": "Trade Me Jobs",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Read employer-owned Trade Me Jobs positions, set up a Jobs company and validate position requests without saving or publishing.",
   "entry_point": "trademe_jobs.py",
   "supports_billing": false,
