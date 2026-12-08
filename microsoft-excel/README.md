@@ -194,6 +194,13 @@ for SharePoint, `MICROSOFT_EXCEL_TEST_DRIVE_ID`. Then run:
 python -m pytest microsoft-excel/tests/test_microsoft_excel_integration.py -m 'integration and not destructive'
 ```
 
+The read-only suite checks folder discovery and pagination, name filtering, all
+range render modes, used-range limits, worksheet-scoped tables, and missing-file
+errors. Table data selection and pagination are also checked when the fixture
+contains a table. Use a dedicated folder with fewer than 100 items for the CI
+workbook. These tests run in the standard TeamCity live-test job and contribute
+to its reported live coverage.
+
 To exercise all 18 actions against disposable workbooks, use a dedicated test
 account and set `MICROSOFT_EXCEL_TEST_DRIVE_ID` to its SharePoint test library:
 
