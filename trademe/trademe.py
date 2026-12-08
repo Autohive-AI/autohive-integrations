@@ -14,10 +14,7 @@ from autohive_integrations_sdk import (
 
 trademe = Integration.load(str(Path(__file__).with_name("config.json")))
 
-API_HOSTS = {
-    "sandbox": "https://api.tmsandbox.co.nz",
-    "production": "https://api.trademe.co.nz",
-}
+API_HOST = "https://api.trademe.co.nz"
 
 
 def oauth_header(consumer_key, consumer_secret, token=None, token_secret=None, **parameters):
@@ -39,7 +36,7 @@ def api_error(status):
     if status in (401, 403):
         return ActionError(
             message=(
-                "Trade Me denied access. Check the environment, credentials, required permissions, "
+                "Trade Me denied access. Check the production credentials, required permissions, "
                 "and application approval for this API."
             )
         )
@@ -54,7 +51,6 @@ def api_error(status):
 
 async def get(context: ExecutionContext, path: str, params=None, expected_type=dict):
     credentials = context.auth["credentials"]
-    host = API_HOSTS[credentials.get("environment", "sandbox").strip().lower()]
     headers = {
         "Authorization": oauth_header(
             credentials["consumer_key"],
@@ -65,7 +61,7 @@ async def get(context: ExecutionContext, path: str, params=None, expected_type=d
         "Accept": "application/json",
     }
     try:
-        response = await context.fetch(f"{host}/v1/{path}.json", method="GET", headers=headers, params=params or {})
+        response = await context.fetch(f"{API_HOST}/v1/{path}.json", method="GET", headers=headers, params=params or {})
     except HTTPError as error:
         return api_error(error.status)
     if response.status >= 400:

@@ -9,6 +9,7 @@ from autohive_integrations_sdk import FetchResponse, HTTPError, RateLimitError
 from autohive_integrations_sdk.integration import ResultType
 
 from authorize_sandbox import exchange, save_credentials
+from test_trademe_integration import live_context as sandbox_live_context
 from test_trademe_integration import test_property_seller_filter as check_property_seller_filter
 from trademe.trademe import oauth_header, trademe
 
@@ -43,7 +44,7 @@ async def test_profile(mock_context):
     assert result.type == ResultType.ACTION
     assert result.result.data == {"profile": {"SellingCount": 3, "SoldCount": 2}}
     call = mock_context.fetch.call_args
-    assert call.args[0] == "https://api.tmsandbox.co.nz/v1/MyTradeMe/Summary.json"
+    assert call.args[0] == "https://api.trademe.co.nz/v1/MyTradeMe/Summary.json"
     assert call.kwargs["method"] == "GET"
     assert call.kwargs["headers"]["Authorization"] == (
         'OAuth oauth_consumer_key="test-consumer", oauth_signature_method="PLAINTEXT", '
@@ -51,33 +52,31 @@ async def test_profile(mock_context):
     )
 
 
-@pytest.mark.parametrize(
-    "environment,host",
-    [
-        ("sandbox", "https://api.tmsandbox.co.nz/"),
-        ("Sandbox", "https://api.tmsandbox.co.nz/"),
-        ("SANDBOX", "https://api.tmsandbox.co.nz/"),
-        ("sAnDbOx", "https://api.tmsandbox.co.nz/"),
-        ("production", "https://api.trademe.co.nz/"),
-        ("Production", "https://api.trademe.co.nz/"),
-        ("PRODUCTION", "https://api.trademe.co.nz/"),
-        ("pRoDuCtIoN", "https://api.trademe.co.nz/"),
-    ],
-)
-async def test_environment_case(environment, host, mock_context):
-    mock_context.auth["credentials"]["environment"] = environment
+@pytest.mark.parametrize("environment", [None, "sandbox", "production", "https://other.example"])
+async def test_production_host(environment, mock_context):
+    if environment is not None:
+        mock_context.auth["credentials"]["environment"] = environment
     mock_context.fetch.return_value = response({"SellingCount": 0})
     result = await trademe.execute_action("get_profile", {}, mock_context)
     assert result.type == ResultType.ACTION
-    assert mock_context.fetch.call_args.args[0] == f"{host}v1/MyTradeMe/Summary.json"
+    assert mock_context.fetch.call_args.args[0] == "https://api.trademe.co.nz/v1/MyTradeMe/Summary.json"
+    assert "environment" not in trademe.config.auth["fields"]["properties"]
 
 
-async def test_default_is_sandbox(mock_context):
-    del mock_context.auth["credentials"]["environment"]
+async def test_live_fixture_uses_sandbox_and_restores_production(mock_context):
+    fixture = sandbox_live_context.__wrapped__(lambda name: "test-credential")
+    try:
+        context = await anext(fixture)
+        context.fetch = AsyncMock(return_value=response({"SellingCount": 0}))
+        result = await trademe.execute_action("get_profile", {}, context)
+        assert result.type == ResultType.ACTION
+        assert context.fetch.call_args.args[0] == "https://api.tmsandbox.co.nz/v1/MyTradeMe/Summary.json"
+    finally:
+        await fixture.aclose()
     mock_context.fetch.return_value = response({"SellingCount": 0})
     result = await trademe.execute_action("get_profile", {}, mock_context)
     assert result.type == ResultType.ACTION
-    assert mock_context.fetch.call_args.args[0].startswith("https://api.tmsandbox.co.nz/")
+    assert mock_context.fetch.call_args.args[0] == "https://api.trademe.co.nz/v1/MyTradeMe/Summary.json"
 
 
 @pytest.mark.parametrize("action,resource,default_filter", LISTS)
@@ -88,7 +87,7 @@ async def test_list_defaults(action, resource, default_filter, mock_context):
     assert result.type == ResultType.ACTION
     assert result.result.data == {"items": body["List"], "total_count": 65, "page": 1, "page_size": 50}
     call = mock_context.fetch.call_args
-    assert call.args[0] == f"https://api.tmsandbox.co.nz/v1/MyTradeMe/{resource}/{default_filter}.json"
+    assert call.args[0] == f"https://api.trademe.co.nz/v1/MyTradeMe/{resource}/{default_filter}.json"
     assert call.kwargs["params"] == {"page": 1, "rows": 50}
 
 
@@ -114,7 +113,7 @@ async def test_owned_listing(listing_id, mock_context):
     result = await trademe.execute_action("get_selling_listing", {"listing_id": listing_id}, mock_context)
     assert result.type == ResultType.ACTION
     assert result.result.data["listing"]["Title"] == "Sandbox listing"
-    assert mock_context.fetch.call_args.args[0] == "https://api.tmsandbox.co.nz/v1/Selling/Listings/123.json"
+    assert mock_context.fetch.call_args.args[0] == "https://api.trademe.co.nz/v1/Selling/Listings/123.json"
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
@@ -162,14 +161,6 @@ async def test_invalid_provider_response(data, mock_context):
 )
 async def test_invalid_inputs(action, inputs, mock_context):
     result = await trademe.execute_action(action, inputs, mock_context)
-    assert result.type == ResultType.VALIDATION_ERROR
-    mock_context.fetch.assert_not_awaited()
-
-
-@pytest.mark.parametrize("environment", ["https://other.example", "staging", "", "sandbox.example", None, 1])
-async def test_invalid_environment(environment, mock_context):
-    mock_context.auth["credentials"]["environment"] = environment
-    result = await trademe.execute_action("get_profile", {}, mock_context)
     assert result.type == ResultType.VALIDATION_ERROR
     mock_context.fetch.assert_not_awaited()
 
@@ -275,7 +266,7 @@ async def test_property_search_defaults(action, resource, mock_context):
         "total_count_truncated": False,
     }
     call = mock_context.fetch.call_args
-    assert call.args[0] == f"https://api.tmsandbox.co.nz/v1/Search/Property/{resource}.json"
+    assert call.args[0] == f"https://api.trademe.co.nz/v1/Search/Property/{resource}.json"
     assert call.kwargs["params"] == {"page": 1, "rows": 50}
     assert call.kwargs["method"] == "GET"
     assert "Authorization" in call.kwargs["headers"]
@@ -337,7 +328,7 @@ async def test_property_listing(area, listing_id, mock_context):
     assert result.type == ResultType.ACTION
     assert result.result.data == {"listing": listing}
     call = mock_context.fetch.call_args
-    assert call.args[0] == "https://api.tmsandbox.co.nz/v1/Listings/123.json"
+    assert call.args[0] == "https://api.trademe.co.nz/v1/Listings/123.json"
     assert call.kwargs["params"] == {"increment_view_count": "false"}
     mock_context.fetch.assert_awaited_once()
 
@@ -380,7 +371,7 @@ async def test_property_locations(inputs, expected_ids, expected_districts, mock
         assert locations[0]["Districts"][-1]["Suburbs"] == suburbs
     assert len(data[0]["Districts"]) == 2
     call = mock_context.fetch.call_args
-    assert call.args[0] == "https://api.tmsandbox.co.nz/v1/Localities.json"
+    assert call.args[0] == "https://api.trademe.co.nz/v1/Localities.json"
     assert call.kwargs["params"] == {}
 
 

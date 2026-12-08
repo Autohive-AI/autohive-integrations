@@ -1,6 +1,6 @@
 {
     "name": "Trade Me for Sellers",
-    "version": "1.1.0",
+    "version": "2.0.0",
     "display_name": "Trade Me for Sellers",
     "description": "Read Trade Me account details, seller listings, and residential property sale and rental listings.",
     "entry_point": "trademe.py",
@@ -16,35 +16,28 @@
                     "minLength": 1,
                     "format": "password",
                     "label": "Consumer key",
-                    "help_text": "Use the consumer key for the selected Trade Me environment."
+                    "help_text": "Use the consumer key for your approved Trade Me production application."
                 },
                 "consumer_secret": {
                     "type": "string",
                     "minLength": 1,
                     "format": "password",
                     "label": "Consumer secret",
-                    "help_text": "Use the consumer secret for the selected Trade Me environment."
+                    "help_text": "Use the consumer secret for your approved Trade Me production application."
                 },
                 "access_token": {
                     "type": "string",
                     "minLength": 1,
                     "format": "password",
                     "label": "Access token",
-                    "help_text": "Use the access token for the selected Trade Me environment."
+                    "help_text": "Use the access token for your Trade Me production account."
                 },
                 "access_token_secret": {
                     "type": "string",
                     "minLength": 1,
                     "format": "password",
                     "label": "Access token secret",
-                    "help_text": "Use the access token secret for the selected Trade Me environment."
-                },
-                "environment": {
-                    "type": "string",
-                    "pattern": "^(?:[sS][aA][nN][dD][bB][oO][xX]|[pP][rR][oO][dD][uU][cC][tT][iI][oO][nN])$",
-                    "default": "sandbox",
-                    "label": "Environment",
-                    "help_text": "Enter sandbox or production in any letter case. Sandbox is the default. Production requires a separately approved application and credentials."
+                    "help_text": "Use the access token secret for your Trade Me production account."
                 }
             },
             "required": [

@@ -6,11 +6,10 @@ account and seller actions require `MyTradeMeRead`. The four property actions
 do not require an additional OAuth permission. All actions use the configured
 OAuth 1.0a connection.
 
-Only the sandbox has been verified. Production URLs can be selected, but no
-production application or production credentials have been tested. Treat this
-version as a sandbox test integration. Property sale search, rental search, and
-location lookup have passed live sandbox tests. Property listing details and
-seller-filter live tests still require suitable sandbox fixture IDs.
+All requests use `https://api.trademe.co.nz`. The connection has no environment
+selector. Use an approved production application and production account tokens.
+Previous live verification used the sandbox. The production configuration has
+not yet been verified with live credentials.
 
 | Action | Inputs | Output |
 | --- | --- | --- |
@@ -88,73 +87,26 @@ Example inputs:
 
 The member ID above is an example. Use an actual seller member ID.
 
-## Connect your sandbox account
+## Connect your production account
 
-1. Sign in at [Trade Me Sandbox](https://www.tmsandbox.co.nz).
-2. Open **My Trade Me > Settings > API Applications**. Register an application.
-   Use a name such as `Autohive local testing`. Use a description that explains
-   that the app reads your account and seller listings. Under **Application
-   type**, select **Client**. This enables the out-of-band PIN flow. The
-   **Browser** option requires an HTTPS callback URL and does not match the local
-   tool. Leave callback domains blank. Sandbox applications get automatic approval.
-3. Keep the **Consumer key** and **Consumer secret** from the application page.
-   These are API credentials. Your account password is not used by the code.
-4. From this repository root, prepare Python 3.13 and the test tools:
-
-   ```powershell
-   uv venv --python 3.13 .venv
-   uv pip install --python .venv/Scripts/python.exe -r requirements-test.txt -r trademe/requirements.txt
-   ```
-
-   If `.venv` already exists, use it and skip the first command.
-
-5. Run the local authorization tool:
-
-   ```powershell
-   .venv/Scripts/python.exe trademe/tests/authorize_sandbox.py
-   ```
-
-   Enter the consumer key and secret at the hidden prompts. Open the URL that
-   the tool prints. Sign in to your sandbox account. Select **Allow** for
-   `MyTradeMeRead`. Enter the seven-digit PIN in the terminal. The tool exchanges
-   the PIN for an access token and secret. It saves these four values in the
-   repository root `.env`. It preserves other settings in that file.
-
-6. Keep `.env` local. Git ignores it. Do not send credentials in chat or commit
-   them. When the file is ready, local tests can use it without more login steps.
-7. Optional: create a test listing on the sandbox website. Set
-   `TRADEME_TEST_LISTING_ID` in root `.env` to its numeric ID. The listing must
-   belong to the account that approved the application. The listing detail
-   test skips if this value is missing.
-8. Run the read-only live tests:
-
-   ```powershell
-   .venv/Scripts/python.exe -m pytest trademe/tests/test_trademe_integration.py -m "integration and not destructive" -v
-   ```
+Use an approved production application and production account tokens. The
+integration always calls `https://api.trademe.co.nz`.
 
 The official [OAuth token generator](https://developer.trademe.co.nz/api-overview/authentication)
-is an alternative to the local tool. Select **Sandbox** and only
-`MyTradeMeRead`. Save the four values in root `.env` with these names:
-
-```dotenv
-TRADEME_CONSUMER_KEY=
-TRADEME_CONSUMER_SECRET=
-TRADEME_ACCESS_TOKEN=
-TRADEME_ACCESS_TOKEN_SECRET=
-TRADEME_TEST_LISTING_ID=
-```
+can generate tokens for your account. Select **Production**, enter the
+application's consumer key and secret, and select only `MyTradeMeRead`.
+Approve access and keep the resulting OAuth token and token secret.
 
 ## Autohive connection
 
 The integration uses custom authentication because Trade Me uses OAuth 1.0a.
 Supply `consumer_key`, `consumer_secret`, `access_token`, and
-`access_token_secret`. Set `environment` to `sandbox` or `production` in any letter case (for example, `Sandbox`). If omitted,
-the environment is `sandbox`. Host URLs are fixed by the integration.
+`access_token_secret` from your production application and account.
 
 The Autohive connection form requires manual entry of all four credentials.
-Enter `sandbox` in the Environment field if the form does not show a default.
-The local `.env` file is not imported into Autohive. This version does not add
-platform OAuth 1.0a support or a browser sign-in flow to Autohive.
+All actions use the production API. The local `.env` file is not imported into
+Autohive. This version does not add platform OAuth 1.0a support or a browser
+sign-in flow to Autohive.
 
 Requests use OAuth `PLAINTEXT` signatures over HTTPS, as supported by Trade Me.
 Each secret is percent-encoded before the signing key is built. The full signing
@@ -165,7 +117,7 @@ key is then encoded for the Authorization header.
 - Trade Me documents a limit of 1,000 authenticated calls per hour per application
   per member. HTTP 429 returns an error. The integration does not loop or retry
   automatically.
-- HTTP 401 or 403: check all four credentials, the environment, and the
+- HTTP 401 or 403: check all four production credentials and the
   permissions required by the action. Also check application approval for the
   selected API. Sandbox credentials cannot access production.
 - HTTP 400: check inputs and listing ownership. Seller listing details require
@@ -190,7 +142,9 @@ hiveup test trademe
 ```
 
 Unit tests use mocked responses. Live tests use the SDK HTTP client and always
-target the sandbox. They skip when credentials are missing. On 26 November 2026,
+target the sandbox. The live test fixture temporarily replaces `API_HOST`
+inside the test process. The deployed integration has no environment selector.
+Live tests skip when credentials are missing. On 26 November 2026,
 the profile and three seller list tests passed against the sandbox. The seller
 listing detail test skipped because no test listing ID was set.
 
@@ -199,8 +153,9 @@ TeamCity reads the four sandbox credentials from `tests/teamcity.env` through
 `/integration-testing/trademe/<ENV_VAR>`, using the variable names in that file.
 These credentials are separate from the production custom auth connection.
 The infrastructure parameters start with placeholder values. Replace them with
-dedicated sandbox credentials before expecting live tests to pass. Optional
-fixture IDs remain commented out until suitable sandbox records are available.
+dedicated sandbox credentials before expecting live tests to pass. The owned
+listing fixture is set in `teamcity.env`. Property fixture IDs remain
+commented out until suitable sandbox records are available.
 
 Property unit tests cover search filters (including `member_listing`), paging,
 empty results, count truncation, range validation, property type checks, location
@@ -220,10 +175,33 @@ passed against the sandbox with the existing seller integration credentials.
 The two seller-filter tests and the property listing-detail test skipped because
 their optional fixture IDs were not set.
 
+For local sandbox tests, prepare Python 3.13 and the dependencies:
+
+```powershell
+uv venv --python 3.13 .venv
+uv pip install --python .venv/Scripts/python.exe -r requirements-test.txt -r trademe/requirements.txt
+```
+
+Register a sandbox Client application and run the sandbox authorization tool:
+
+```powershell
+.venv/Scripts/python.exe trademe/tests/authorize_sandbox.py
+```
+
+Enter the sandbox consumer key and secret. Open the printed URL, sign in to the
+sandbox account, approve `MyTradeMeRead`, and enter the seven-digit PIN. The tool
+saves sandbox credentials in the ignored root `.env`. These credentials are for
+live tests only; use production credentials in the Autohive connection.
+
+Run the read-only sandbox tests:
+
+```powershell
+.venv/Scripts/python.exe -m pytest trademe/tests/test_trademe_integration.py -m "integration and not destructive" -v
+```
+
 ## Official references
 
 - [Register an application](https://developer.trademe.co.nz/api-overview/registering-an-application)
-- [Sandbox environment](https://developer.trademe.co.nz/api-overview/sandbox-environment)
 - [Authorization](https://developer.trademe.co.nz/api-overview/authorisation)
 - [PIN authorization flow](https://developer.trademe.co.nz/api-overview/authentication/example-plaintext-workflow)
 - [Profile](https://developer.trademe.co.nz/api-reference/my-trade-me-methods/retrieve-your-profile-information)

@@ -19,7 +19,6 @@ def mock_context():
             "consumer_secret": "test-consumer-secret",  # nosec B105 - mock credential
             "access_token": "test-token",  # nosec B105 - mock credential
             "access_token_secret": "test-token-secret",  # nosec B105 - mock credential
-            "environment": "sandbox",
         },
     }
     return context
