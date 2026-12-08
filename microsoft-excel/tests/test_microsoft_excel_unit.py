@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from autohive_integrations_sdk import FetchResponse, HTTPError, ResultType
 
 spec = importlib.util.spec_from_file_location("excel_under_test", Path(__file__).parents[1] / "microsoft_excel.py")
 excel = importlib.util.module_from_spec(spec)
@@ -16,16 +17,20 @@ pytestmark = pytest.mark.unit
 def context():
     ctx = MagicMock()
     ctx.fetch = AsyncMock(
-        return_value={
-            "id": "item-id",
-            "name": "Register",
-            "position": 0,
-            "visibility": "Visible",
-            "showHeaders": True,
-            "values": [["Name"], ["Gift"]],
-            "value": [{"id": "column-id", "name": "Name"}],
-            "address": "Register!A1:A2",
-        }
+        return_value=FetchResponse(
+            status=200,
+            headers={},
+            data={
+                "id": "item-id",
+                "name": "Register",
+                "position": 0,
+                "visibility": "Visible",
+                "showHeaders": True,
+                "values": [["Name"], ["Gift"]],
+                "value": [{"id": "column-id", "name": "Name"}],
+                "address": "Register!A1:A2",
+            },
+        )
     )
     return ctx
 
@@ -90,7 +95,7 @@ async def test_workbook_actions(context, drive_id, drive_path, action, extra, su
         inputs["drive_id"] = drive_id
     inputs.update(extra)
     result = await excel.microsoft_excel.execute_action(action, inputs, context)
-    assert result.result.data["result"] is True
+    assert result.type == ResultType.ACTION
     base = f"https://graph.microsoft.com/v1.0/{drive_path}/items/item-id"
     assert [c.args[0] for c in context.fetch.call_args_list] == [base + suffix for suffix in suffixes]
     if action == "excel_write_range":
@@ -107,26 +112,30 @@ async def test_workbook_actions(context, drive_id, drive_path, action, extra, su
 )
 async def test_list_workbooks(context, drive_id, drive_path, folder_path, folder_url):
     next_link = f"https://graph.microsoft.com/v1.0/{drive_path}/root/children?$skiptoken=next"
-    context.fetch.return_value = {
-        "value": [
-            {
-                "id": "item-id",
-                "name": "Register.xlsx",
-                "file": {"mimeType": excel.EXCEL_MIMETYPE},
-                "parentReference": {"driveId": "b!library"},
-            },
-            {"id": "other", "name": "Other.xlsx", "file": {"mimeType": excel.EXCEL_MIMETYPE}},
-            {"id": "folder", "name": "Registers", "folder": {}},
-        ],
-        "@odata.nextLink": next_link,
-    }
+    context.fetch.return_value = FetchResponse(
+        status=200,
+        headers={},
+        data={
+            "value": [
+                {
+                    "id": "item-id",
+                    "name": "Register.xlsx",
+                    "file": {"mimeType": excel.EXCEL_MIMETYPE},
+                    "parentReference": {"driveId": "b!library"},
+                },
+                {"id": "other", "name": "Other.xlsx", "file": {"mimeType": excel.EXCEL_MIMETYPE}},
+                {"id": "folder", "name": "Registers", "folder": {}},
+            ],
+            "@odata.nextLink": next_link,
+        },
+    )
     inputs = {"name_contains": "register", "page_size": 10}
     if drive_id:
         inputs["drive_id"] = drive_id
     if folder_path:
         inputs["folder_path"] = folder_path
     result = await excel.microsoft_excel.execute_action("excel_list_workbooks", inputs, context)
-    assert result.result.data["result"] is True
+    assert result.type == ResultType.ACTION
     assert [(w["id"], w["drive_id"]) for w in result.result.data["workbooks"]] == [("item-id", "b!library")]
     assert result.result.data["next_page_token"] == next_link
     assert context.fetch.call_args.args == (f"https://graph.microsoft.com/v1.0/{drive_path}{folder_url}",)
@@ -139,13 +148,14 @@ async def test_list_workbooks(context, drive_id, drive_path, folder_path, folder
 
 
 async def test_sharepoint_error_does_not_fall_back_to_onedrive(context):
-    context.fetch.side_effect = RuntimeError("404 itemNotFound")
+    context.fetch.side_effect = HTTPError(404, "itemNotFound")
     result = await excel.microsoft_excel.execute_action(
         "excel_read_range",
         {"drive_id": "library", "workbook_id": "item-id", "worksheet_name": "Register", "range": "A1"},
         context,
     )
-    assert result.result.data == {"result": False, "error": "404 itemNotFound"}
+    assert result.type == ResultType.ACTION_ERROR
+    assert "itemNotFound" in result.result.message
     context.fetch.assert_awaited_once()
     assert "/drives/library/items/item-id/" in context.fetch.call_args.args[0]
 
@@ -159,24 +169,23 @@ def test_all_actions_have_optional_drive_id():
 
 @pytest.mark.parametrize("action,extra,suffixes", CASES + [("excel_list_workbooks", {}, [])])
 async def test_api_failure_returns_action_error(context, action, extra, suffixes):
-    context.fetch.side_effect = RuntimeError("Graph unavailable")
+    context.fetch.side_effect = HTTPError(503, "Graph unavailable")
     inputs = {"workbook_id": "item-id", "worksheet_name": "Register", "range": "A1:A2", "table_name": "Gifts", **extra}
     result = await excel.microsoft_excel.execute_action(action, inputs, context)
-    assert result.result.data["result"] is False
-    assert "Graph unavailable" in result.result.data["error"]
-    for key in ("deleted", "sorted", "filtered", "cleared", "formatted"):
-        if key in result.result.data:
-            assert result.result.data[key] is False
+    assert result.type == ResultType.ACTION_ERROR
+    assert "Graph unavailable" in result.result.message
 
 
 @pytest.mark.parametrize("failed_collection", ["worksheets", "tables", "named_ranges"])
 async def test_workbook_preserves_metadata_when_optional_lookup_fails(context, failed_collection):
-    responses = [{"id": "item-id", "name": "Register.xlsx"}] + [context.fetch.return_value] * 3
+    responses = [FetchResponse(status=200, headers={}, data={"id": "item-id", "name": "Register.xlsx"})] + [
+        context.fetch.return_value
+    ] * 3
     responses[1 + ["worksheets", "tables", "named_ranges"].index(failed_collection)] = RuntimeError("Unavailable")
     context.fetch.side_effect = responses
     result = await excel.microsoft_excel.execute_action("excel_get_workbook", {"workbook_id": "item-id"}, context)
     data = result.result.data
-    assert data["result"] is True
+    assert result.type == ResultType.ACTION
     assert data["workbook"]["id"] == "item-id"
     assert data[failed_collection] == []
     for key in {"worksheets", "tables", "named_ranges"} - {failed_collection}:
@@ -185,13 +194,13 @@ async def test_workbook_preserves_metadata_when_optional_lookup_fails(context, f
 
 
 async def test_add_rows_retains_success_if_range_lookup_fails(context):
-    context.fetch.side_effect = [{}, RuntimeError("Range unavailable")]
+    context.fetch.side_effect = [FetchResponse(status=200, headers={}, data={}), RuntimeError("Range unavailable")]
     result = await excel.microsoft_excel.execute_action(
         "excel_add_table_row",
         {"workbook_id": "item-id", "table_name": "Gifts", "rows": [["Gift"]], "index": 0},
         context,
     )
-    assert result.result.data == {"result": True, "added_rows": 1, "table_range": ""}
+    assert result.result.data == {"added_rows": 1, "table_range": ""}
     assert context.fetch.call_args_list[0].kwargs["json"] == {"values": [["Gift"]], "index": 0}
 
 
@@ -204,12 +213,14 @@ async def test_add_rows_retains_success_if_range_lookup_fails(context):
     ],
 )
 async def test_table_column_selection_and_pagination(context, options, expected):
-    context.fetch.side_effect = [{"values": [["Name", "Gift"]]}, {"values": [["Ada", "Tea"], ["Bob", "Book"]]}]
+    context.fetch.side_effect = [
+        FetchResponse(status=200, headers={}, data={"values": [["Name", "Gift"]]}),
+        FetchResponse(status=200, headers={}, data={"values": [["Ada", "Tea"], ["Bob", "Book"]]}),
+    ]
     result = await excel.microsoft_excel.execute_action(
         "excel_get_table_data", {"workbook_id": "item-id", "table_name": "Gifts", **options}, context
     )
     assert result.result.data == {
-        "result": True,
         "headers": options.get("select_columns", ["Name", "Gift"]),
         "rows": expected,
         "total_rows": 2,
@@ -221,26 +232,31 @@ async def test_table_column_selection_and_pagination(context, options, expected)
     [({"select_columns": ["Missing"]}, "Columns not found", 1), ({"max_rows": 1}, "exceeding max_rows limit of 1", 2)],
 )
 async def test_table_rejects_missing_columns_and_oversized_results(context, options, error, calls):
-    context.fetch.side_effect = [{"values": [["Name"]]}, {"values": [["Ada"], ["Bob"]]}]
+    context.fetch.side_effect = [
+        FetchResponse(status=200, headers={}, data={"values": [["Name"]]}),
+        FetchResponse(status=200, headers={}, data={"values": [["Ada"], ["Bob"]]}),
+    ]
     result = await excel.microsoft_excel.execute_action(
         "excel_get_table_data", {"workbook_id": "item-id", "table_name": "Gifts", **options}, context
     )
-    assert result.result.data["result"] is False
-    assert error in result.result.data["error"]
+    assert result.type == ResultType.ACTION_ERROR
+    assert error in result.result.message
     assert context.fetch.await_count == calls
 
 
 @pytest.mark.parametrize("limit,success", [(3, False), (4, True), (0, True)])
 async def test_used_range_cell_limit(context, limit, success):
-    context.fetch.return_value = {"values": [[1, 2], [3, 4]], "rowCount": 2, "columnCount": 2}
+    context.fetch.return_value = FetchResponse(
+        status=200, headers={}, data={"values": [[1, 2], [3, 4]], "rowCount": 2, "columnCount": 2}
+    )
     result = await excel.microsoft_excel.execute_action(
         "excel_get_used_range", {"workbook_id": "item-id", "worksheet_name": "Register", "max_cells": limit}, context
     )
-    assert result.result.data["result"] is success
+    assert result.type == (ResultType.ACTION if success else ResultType.ACTION_ERROR)
     if success:
         assert result.result.data["values"] == [[1, 2], [3, 4]]
     else:
-        assert "4 cells (2 rows x 2 cols), exceeding max_cells limit of 3" in result.result.data["error"]
+        assert "4 cells (2 rows x 2 cols), exceeding max_cells limit of 3" in result.result.message
 
 
 @pytest.mark.parametrize(
@@ -248,7 +264,7 @@ async def test_used_range_cell_limit(context, limit, success):
     [([{"id": "a"}], -1, "out of range"), ([{"id": "a"}], 1, "out of range"), ([{}], 0, "has no ID")],
 )
 async def test_filter_invalid_column_never_applies_filter(context, columns, index, error):
-    context.fetch.return_value = {"value": columns}
+    context.fetch.return_value = FetchResponse(status=200, headers={}, data={"value": columns})
     result = await excel.microsoft_excel.execute_action(
         "excel_apply_filter",
         {
@@ -259,9 +275,8 @@ async def test_filter_invalid_column_never_applies_filter(context, columns, inde
         },
         context,
     )
-    assert result.result.data["result"] is False
-    assert result.result.data["filtered"] is False
-    assert error in result.result.data["error"]
+    assert result.type == ResultType.ACTION_ERROR
+    assert error in result.result.message
     context.fetch.assert_awaited_once()
 
 
@@ -282,11 +297,8 @@ async def test_format_aggregates_failures_and_attempts_remaining_formats(context
         },
         context,
     )
-    assert result.result.data == {
-        "result": False,
-        "formatted": False,
-        "error": "Font: Forbidden; Fill: Forbidden; Alignment: Forbidden; NumberFormat: Forbidden",
-    }
+    assert result.type == ResultType.ACTION_ERROR
+    assert result.result.message == "Font: Forbidden; Fill: Forbidden; Alignment: Forbidden; NumberFormat: Forbidden"
     assert context.fetch.await_count == 4
     assert context.fetch.call_args_list[2].kwargs["json"] == {"verticalAlignment": "Center"}
 
@@ -297,7 +309,29 @@ async def test_format_rejects_unencodable_workbook_id_before_making_requests(con
         {"workbook_id": "\ud800", "worksheet_name": "Register", "range": "A1", "format": {}},
         context,
     )
-    assert result.result.data["result"] is False
-    assert result.result.data["formatted"] is False
-    assert "surrogates not allowed" in result.result.data["error"]
+    assert result.type == ResultType.ACTION_ERROR
+    assert "surrogates not allowed" in result.result.message
+    context.fetch.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "name,inputs,expected",
+    [
+        ("excel_delete_worksheet", {"worksheet_name": "Disposable"}, {"deleted": True}),
+        ("excel_delete_table_row", {"table_name": "Gifts", "row_index": 0}, {"deleted": True}),
+        ("excel_clear_filter", {"table_name": "Gifts"}, {"cleared": True}),
+    ],
+)
+async def test_empty_successful_graph_response(context, name, inputs, expected):
+    context.fetch.return_value = FetchResponse(status=204, headers={}, data=None)
+    result = await excel.microsoft_excel.execute_action(name, {"workbook_id": "item-id", **inputs}, context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data == expected
+    context.fetch.assert_awaited_once()
+
+
+async def test_sdk_input_validation_prevents_graph_request(context):
+    result = await excel.microsoft_excel.execute_action("excel_get_workbook", {}, context)
+    assert result.type == ResultType.VALIDATION_ERROR
+    assert result.result["source"] == "input"
     context.fetch.assert_not_awaited()

@@ -3,6 +3,7 @@ from autohive_integrations_sdk import (
     ExecutionContext,
     ActionHandler,
     ActionResult,
+    ActionError,
 )
 from pathlib import Path
 from typing import Dict, Any
@@ -38,7 +39,7 @@ def encode_range_address(address: str) -> str:
 
 @microsoft_excel.action("excel_list_workbooks")
 class ListWorkbooks(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             drive_url = get_drive_url(inputs.get("drive_id"))
             name_contains = inputs.get("name_contains")
@@ -63,7 +64,7 @@ class ListWorkbooks(ActionHandler):
                 url = page_token
                 params = None
 
-            response = await context.fetch(url, method="GET", params=params)
+            response = (await context.fetch(url, method="GET", params=params)).data
 
             items = response.get("value", [])
 
@@ -83,7 +84,7 @@ class ListWorkbooks(ActionHandler):
                         }
                     )
 
-            result_data = {"workbooks": workbooks, "result": True}
+            result_data = {"workbooks": workbooks}
             next_link = response.get("@odata.nextLink")
             if next_link:
                 result_data["next_page_token"] = next_link
@@ -91,32 +92,25 @@ class ListWorkbooks(ActionHandler):
             return ActionResult(data=result_data, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "workbooks": [],
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_get_workbook")
 class GetWorkbook(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
 
             # Get file info
             file_url = f"{drive_url}/items/{workbook_id}"
-            file_data = await context.fetch(file_url, method="GET")
+            file_data = (await context.fetch(file_url, method="GET")).data
 
             # Get worksheets (non-fatal: continue with empty list if API call fails)
             worksheets_url = f"{drive_url}/items/{workbook_id}/workbook/worksheets"
             worksheets = []
             try:
-                ws_data = await context.fetch(worksheets_url, method="GET")
+                ws_data = (await context.fetch(worksheets_url, method="GET")).data
                 for ws in ws_data.get("value", []):
                     worksheets.append(
                         {
@@ -134,7 +128,7 @@ class GetWorkbook(ActionHandler):
             tables_url = f"{drive_url}/items/{workbook_id}/workbook/tables"
             tables = []
             try:
-                tables_data = await context.fetch(tables_url, method="GET")
+                tables_data = (await context.fetch(tables_url, method="GET")).data
                 for table in tables_data.get("value", []):
                     tables.append(
                         {
@@ -153,7 +147,7 @@ class GetWorkbook(ActionHandler):
             names_url = f"{drive_url}/items/{workbook_id}/workbook/names"
             named_ranges = []
             try:
-                names_data = await context.fetch(names_url, method="GET")
+                names_data = (await context.fetch(names_url, method="GET")).data
                 for name in names_data.get("value", []):
                     named_ranges.append(
                         {
@@ -177,30 +171,23 @@ class GetWorkbook(ActionHandler):
                     "worksheets": worksheets,
                     "tables": tables,
                     "named_ranges": named_ranges,
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_list_worksheets")
 class ListWorksheets(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
 
             url = f"{drive_url}/items/{workbook_id}/workbook/worksheets"
-            response = await context.fetch(url, method="GET")
+            response = (await context.fetch(url, method="GET")).data
 
             worksheets = []
             for ws in response.get("value", []):
@@ -213,22 +200,15 @@ class ListWorksheets(ActionHandler):
                     }
                 )
 
-            return ActionResult(data={"worksheets": worksheets, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"worksheets": worksheets}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "worksheets": [],
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_read_range")
 class ReadRange(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -239,7 +219,7 @@ class ReadRange(ActionHandler):
             encoded_ws = encode_path_segment(worksheet_name)
             encoded_range = encode_range_address(range_address)
             url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/range(address='{encoded_range}')"
-            response = await context.fetch(url, method="GET")
+            response = (await context.fetch(url, method="GET")).data
 
             values = response.get("values", [])
             formulas = response.get("formulas", []) if value_render_option == "FORMULA" else []
@@ -256,24 +236,17 @@ class ReadRange(ActionHandler):
                     "number_format": number_format,
                     "row_count": row_count,
                     "column_count": column_count,
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_write_range")
 class WriteRange(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -286,7 +259,7 @@ class WriteRange(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/range(address='{encoded_range}')"
 
             body = {"values": values}
-            response = await context.fetch(url, method="PATCH", json=body)
+            response = (await context.fetch(url, method="PATCH", json=body)).data
 
             row_count = len(values)
             column_count = len(values[0]) if values else 0
@@ -297,24 +270,17 @@ class WriteRange(ActionHandler):
                     "updated_rows": row_count,
                     "updated_columns": column_count,
                     "updated_cells": row_count * column_count,
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_list_tables")
 class ListTables(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -326,7 +292,7 @@ class ListTables(ActionHandler):
             else:
                 url = f"{drive_url}/items/{workbook_id}/workbook/tables"
 
-            response = await context.fetch(url, method="GET")
+            response = (await context.fetch(url, method="GET")).data
 
             tables = []
             for table in response.get("value", []):
@@ -340,22 +306,15 @@ class ListTables(ActionHandler):
                     }
                 )
 
-            return ActionResult(data={"tables": tables, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"tables": tables}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "tables": [],
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_get_table_data")
 class GetTableData(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -369,37 +328,25 @@ class GetTableData(ActionHandler):
 
             # Get headers
             header_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/headerRowRange"
-            header_data = await context.fetch(header_url, method="GET")
+            header_data = (await context.fetch(header_url, method="GET")).data
             all_headers = header_data.get("values", [[]])[0]
 
             # Validate select_columns if specified
             if select_columns:
                 missing_cols = [c for c in select_columns if c not in all_headers]
                 if missing_cols:
-                    return ActionResult(
-                        data={
-                            "result": False,
-                            "error": f"Columns not found: {missing_cols}. Available columns: {all_headers}",
-                        },
-                        cost_usd=0.0,
-                    )
+                    return ActionError(message=f"Columns not found: {missing_cols}. Available columns: {all_headers}")
 
             # Get rows
             rows_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/dataBodyRange"
-            rows_data = await context.fetch(rows_url, method="GET")
+            rows_data = (await context.fetch(rows_url, method="GET")).data
             all_rows = rows_data.get("values", [])
 
             # Check max_rows safety limit
             if max_rows and len(all_rows) > max_rows:
-                return ActionResult(
-                    data={
-                        "result": False,
-                        "error": (
-                            f"Table has {len(all_rows)} rows, exceeding max_rows limit of {max_rows}. "
-                            "Use pagination (top/skip) or increase max_rows."
-                        ),
-                    },
-                    cost_usd=0.0,
+                return ActionError(
+                    message=f"Table has {len(all_rows)} rows, exceeding max_rows limit of {max_rows}. "
+                    "Use pagination (top/skip) or increase max_rows."
                 )
 
             # Filter columns if specified
@@ -430,24 +377,17 @@ class GetTableData(ActionHandler):
                     "headers": headers_out,
                     "rows": row_objects,
                     "total_rows": len(all_rows),
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_add_table_row")
 class AddTableRow(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -468,7 +408,7 @@ class AddTableRow(ActionHandler):
             range_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/range"
             table_range = ""
             try:
-                range_data = await context.fetch(range_url, method="GET")
+                range_data = (await context.fetch(range_url, method="GET")).data
                 table_range = range_data.get("address", "")
             except Exception:  # nosec B110
                 # API error handled - rows were added, range info is optional
@@ -478,24 +418,17 @@ class AddTableRow(ActionHandler):
                 data={
                     "added_rows": len(rows),
                     "table_range": table_range,
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_get_used_range")
 class GetUsedRange(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -509,7 +442,7 @@ class GetUsedRange(ActionHandler):
             else:
                 url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/usedRange"
 
-            response = await context.fetch(url, method="GET")
+            response = (await context.fetch(url, method="GET")).data
             values = response.get("values", [])
             row_count = response.get("rowCount", len(values))
             column_count = response.get("columnCount", len(values[0]) if values else 0)
@@ -517,16 +450,10 @@ class GetUsedRange(ActionHandler):
 
             # Check max_cells safety limit
             if max_cells and cell_count > max_cells:
-                return ActionResult(
-                    data={
-                        "result": False,
-                        "error": (
-                            f"Used range has {cell_count} cells ({row_count} rows x {column_count} cols), "
-                            f"exceeding max_cells limit of {max_cells}. "
-                            "Use excel_read_range with a specific range instead."
-                        ),
-                    },
-                    cost_usd=0.0,
+                return ActionError(
+                    message=f"Used range has {cell_count} cells ({row_count} rows x {column_count} cols), "
+                    f"exceeding max_cells limit of {max_cells}. "
+                    "Use excel_read_range with a specific range instead."
                 )
 
             return ActionResult(
@@ -535,24 +462,17 @@ class GetUsedRange(ActionHandler):
                     "row_count": row_count,
                     "column_count": column_count,
                     "values": values,
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_create_worksheet")
 class CreateWorksheet(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -561,7 +481,7 @@ class CreateWorksheet(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/add"
 
             body = {"name": name}
-            response = await context.fetch(url, method="POST", json=body)
+            response = (await context.fetch(url, method="POST", json=body)).data
 
             return ActionResult(
                 data={
@@ -571,24 +491,17 @@ class CreateWorksheet(ActionHandler):
                         "position": response.get("position"),
                         "visibility": response.get("visibility"),
                     },
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_delete_worksheet")
 class DeleteWorksheet(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -598,22 +511,15 @@ class DeleteWorksheet(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}"
             await context.fetch(url, method="DELETE")
 
-            return ActionResult(data={"deleted": True, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"deleted": True}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "deleted": False,
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_create_table")
 class CreateTable(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -625,7 +531,7 @@ class CreateTable(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/worksheets/{encoded_ws}/tables/add"
 
             body = {"address": range_address, "hasHeaders": has_headers}
-            response = await context.fetch(url, method="POST", json=body)
+            response = (await context.fetch(url, method="POST", json=body)).data
 
             return ActionResult(
                 data={
@@ -634,24 +540,17 @@ class CreateTable(ActionHandler):
                         "name": response.get("name"),
                         "showHeaders": response.get("showHeaders"),
                     },
-                    "result": True,
                 },
                 cost_usd=0.0,
             )
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_update_table_row")
 class UpdateTableRow(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -663,23 +562,17 @@ class UpdateTableRow(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/rows/itemAt(index={row_index})"
 
             body = {"values": [values]}
-            response = await context.fetch(url, method="PATCH", json=body)
+            response = (await context.fetch(url, method="PATCH", json=body)).data
 
-            return ActionResult(data={"updated_row": response, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"updated_row": response}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_delete_table_row")
 class DeleteTableRow(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -690,22 +583,15 @@ class DeleteTableRow(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/rows/itemAt(index={row_index})"
             await context.fetch(url, method="DELETE")
 
-            return ActionResult(data={"deleted": True, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"deleted": True}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "deleted": False,
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_sort_range")
 class SortRange(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -733,22 +619,15 @@ class SortRange(ActionHandler):
             body = {"fields": fields, "hasHeaders": has_headers, "matchCase": False}
             await context.fetch(url, method="POST", json=body)
 
-            return ActionResult(data={"sorted": True, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"sorted": True}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "sorted": False,
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_apply_filter")
 class ApplyFilter(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -760,51 +639,30 @@ class ApplyFilter(ActionHandler):
 
             # Get columns
             columns_url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/columns"
-            columns_data = await context.fetch(columns_url, method="GET")
+            columns_data = (await context.fetch(columns_url, method="GET")).data
 
             columns = columns_data.get("value", [])
             if column_index < 0 or column_index >= len(columns):
-                return ActionResult(
-                    data={
-                        "filtered": False,
-                        "result": False,
-                        "error": f"Column index {column_index} out of range (must be 0-{len(columns) - 1})",
-                    },
-                    cost_usd=0.0,
-                )
+                return ActionError(message=f"Column index {column_index} out of range (must be 0-{len(columns) - 1})")
 
             column_id = columns[column_index].get("id")
             if not column_id:
-                return ActionResult(
-                    data={
-                        "filtered": False,
-                        "result": False,
-                        "error": f"Column at index {column_index} has no ID",
-                    },
-                    cost_usd=0.0,
-                )
+                return ActionError(message=f"Column at index {column_index} has no ID")
 
             url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/columns/{column_id}/filter/apply"
 
             body = {"criteria": filter_criteria}
             await context.fetch(url, method="POST", json=body)
 
-            return ActionResult(data={"filtered": True, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"filtered": True}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "filtered": False,
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_clear_filter")
 class ClearFilter(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -814,22 +672,15 @@ class ClearFilter(ActionHandler):
             url = f"{drive_url}/items/{workbook_id}/workbook/tables/{encoded_table}/clearFilters"
             await context.fetch(url, method="POST")
 
-            return ActionResult(data={"cleared": True, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"cleared": True}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "cleared": False,
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))
 
 
 @microsoft_excel.action("excel_format_range")
 class FormatRange(ActionHandler):
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
         try:
             workbook_id = encode_path_segment(inputs["workbook_id"])
             drive_url = get_drive_url(inputs.get("drive_id"))
@@ -890,23 +741,9 @@ class FormatRange(ActionHandler):
                     errors.append(f"NumberFormat: {str(e)}")
 
             if errors:
-                return ActionResult(
-                    data={
-                        "formatted": False,
-                        "result": False,
-                        "error": "; ".join(errors),
-                    },
-                    cost_usd=0.0,
-                )
+                return ActionError(message="; ".join(errors))
 
-            return ActionResult(data={"formatted": True, "result": True}, cost_usd=0.0)
+            return ActionResult(data={"formatted": True}, cost_usd=0.0)
 
         except Exception as e:
-            return ActionResult(
-                data={
-                    "formatted": False,
-                    "result": False,
-                    "error": str(e),
-                },
-                cost_usd=0.0,
-            )
+            return ActionError(message=str(e))

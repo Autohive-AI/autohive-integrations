@@ -9,7 +9,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 import pytest_asyncio
-from autohive_integrations_sdk import ExecutionContext
+from autohive_integrations_sdk import ExecutionContext, ResultType
 
 spec = importlib.util.spec_from_file_location("excel_live", Path(__file__).parents[1] / "microsoft_excel.py")
 excel = importlib.util.module_from_spec(spec)
@@ -29,9 +29,8 @@ async def live_context():
 
 async def action(ctx, name, inputs):
     result = await excel.microsoft_excel.execute_action(name, inputs, ctx)
-    data = result.result.data
-    assert data.get("result") is True, f"{name}: {data.get('error', result)}"
-    return data
+    assert result.type == ResultType.ACTION, f"{name}: {result.type}"
+    return result.result.data
 
 
 @pytest.fixture
@@ -48,7 +47,7 @@ def existing_workbook():
 async def test_read_existing_workbook(live_context, existing_workbook):
     drive_url = excel.get_drive_url(existing_workbook.get("drive_id"))
     item_id = excel.encode_path_segment(existing_workbook["workbook_id"])
-    item = await live_context.fetch(f"{drive_url}/items/{item_id}", method="GET")
+    item = (await live_context.fetch(f"{drive_url}/items/{item_id}", method="GET")).data
     assert (
         item.get("name", "").lower().endswith(".xlsx") and item.get("file", {}).get("mimeType") == excel.EXCEL_MIMETYPE
     ), (
@@ -70,7 +69,7 @@ async def test_read_existing_workbook(live_context, existing_workbook):
 async def workbook_metadata(live_context, existing_workbook):
     drive_url = excel.get_drive_url(existing_workbook.get("drive_id"))
     item_id = excel.encode_path_segment(existing_workbook["workbook_id"])
-    return await live_context.fetch(f"{drive_url}/items/{item_id}", method="GET")
+    return (await live_context.fetch(f"{drive_url}/items/{item_id}", method="GET")).data
 
 
 @pytest_asyncio.fixture
@@ -153,8 +152,8 @@ async def test_used_range_options(live_context, existing_worksheet, values_only)
             {**existing_worksheet, "values_only": values_only, "max_cells": cells - 1},
             live_context,
         )
-        assert result.result.data["result"] is False
-        assert "exceeding max_cells" in result.result.data["error"]
+        assert result.type == ResultType.ACTION_ERROR
+        assert "exceeding max_cells" in result.result.message
 
 
 async def test_tables_match_worksheet_scope(live_context, existing_workbook, existing_worksheet):
@@ -194,8 +193,8 @@ async def test_missing_workbook_returns_action_error(live_context, existing_work
         {**existing_workbook, "workbook_id": uuid.uuid4().hex, **extra},
         live_context,
     )
-    assert result.result.data["result"] is False
-    assert result.result.data["error"]
+    assert result.type == ResultType.ACTION_ERROR
+    assert result.result.message
 
 
 @pytest.mark.destructive
@@ -206,16 +205,18 @@ async def test_all_actions_on_disposable_workbooks(live_context, mode):
         if not drive_id:
             pytest.skip("MICROSOFT_EXCEL_TEST_DRIVE_ID must select a dedicated SharePoint test library")
     else:
-        drive_id = (await live_context.fetch(f"{GRAPH}/me/drive", method="GET"))["id"]
-    folder = await live_context.fetch(
-        f"{GRAPH}/drives/{drive_id}/root/children",
-        method="POST",
-        json={
-            "name": f"Autohive Excel QA {uuid.uuid4().hex}",
-            "folder": {},
-            "@microsoft.graph.conflictBehavior": "fail",
-        },
-    )
+        drive_id = ((await live_context.fetch(f"{GRAPH}/me/drive", method="GET")).data)["id"]
+    folder = (
+        await live_context.fetch(
+            f"{GRAPH}/drives/{drive_id}/root/children",
+            method="POST",
+            json={
+                "name": f"Autohive Excel QA {uuid.uuid4().hex}",
+                "folder": {},
+                "@microsoft.graph.conflictBehavior": "fail",
+            },
+        )
+    ).data
     files = []
     headers = {"Authorization": f"Bearer {os.environ['MICROSOFT_EXCEL_ACCESS_TOKEN']}"}
     async with aiohttp.ClientSession(headers=headers, raise_for_status=True) as http:
@@ -230,9 +231,9 @@ async def test_all_actions_on_disposable_workbooks(live_context, mode):
                     files.append(await response.json())
             # Graph can expose a just-uploaded file before its XLSX MIME type is indexed.
             for _ in range(10):
-                ready = await live_context.fetch(
-                    f"{GRAPH}/drives/{drive_id}/items/{folder['id']}/children", method="GET"
-                )
+                ready = (
+                    await live_context.fetch(f"{GRAPH}/drives/{drive_id}/items/{folder['id']}/children", method="GET")
+                ).data
                 indexed = [
                     f for f in ready.get("value", []) if f.get("file", {}).get("mimeType") == excel.EXCEL_MIMETYPE
                 ]

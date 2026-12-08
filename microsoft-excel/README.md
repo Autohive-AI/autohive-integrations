@@ -212,3 +212,17 @@ This runs default OneDrive, explicit OneDrive and explicit SharePoint modes. Eac
 creates a uniquely named folder with two XLSX fixtures, verifies pagination and
 written values, and deletes its own files/folder in cleanup. Missing credentials
 or fixture IDs are reported as skips. Live writes are excluded from normal CI.
+
+
+### SDK 2.1 upgrade
+
+Version 1.0.0 uses `autohive-integrations-sdk~=2.1.0`. Successful action outputs
+contain the action data; failures use the SDK's `ActionError` result instead of
+`result: false` and `error` output fields. Callers should check the SDK result
+type rather than the removed `result` flag. This contract change is why the
+integration moves from 0.x to 1.0.0.
+
+The delegated `Files.Read`, `Files.ReadWrite`, and `Files.ReadWrite.All` scopes
+support file discovery, Excel workbook operations, and SharePoint library access.
+They are used by the Graph file/workbook endpoints. Existing connections must
+reconnect after the provider permission update to consent to SharePoint access.

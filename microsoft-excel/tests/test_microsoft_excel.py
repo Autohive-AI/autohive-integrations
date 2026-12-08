@@ -1,7 +1,7 @@
 # Testbed for Microsoft Excel integration
 import asyncio
 from context import microsoft_excel
-from autohive_integrations_sdk import ExecutionContext
+from autohive_integrations_sdk import ExecutionContext, ResultType
 
 
 async def test_list_workbooks():
@@ -16,8 +16,10 @@ async def test_list_workbooks():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_list_workbooks", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"List Workbooks Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             assert "workbooks" in result, "Response missing 'workbooks' field"
             if result.get("workbooks"):
                 print(f"  -> Found {len(result['workbooks'])} workbook(s)")
@@ -41,8 +43,10 @@ async def test_list_workbooks_with_filter():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_list_workbooks", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"List Workbooks (Filtered) Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             return result
         except Exception as e:
             print(f"Error testing list_workbooks with filter: {e}")
@@ -61,8 +65,10 @@ async def test_get_workbook():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_get_workbook", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Get Workbook Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             if result.get("workbook"):
                 print(f"  -> Workbook: {result['workbook'].get('name')}")
             if result.get("worksheets"):
@@ -87,8 +93,10 @@ async def test_list_worksheets():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_list_worksheets", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"List Worksheets Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             assert "worksheets" in result, "Response missing 'worksheets' field"
             if result.get("worksheets"):
                 print(f"  -> Found {len(result['worksheets'])} worksheet(s)")
@@ -116,8 +124,10 @@ async def test_read_range():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_read_range", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Read Range Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             if result.get("values"):
                 print(f"  -> Rows: {result.get('row_count')}, Columns: {result.get('column_count')}")
                 print(f"  -> First row: {result['values'][0] if result['values'] else 'empty'}")
@@ -147,8 +157,10 @@ async def test_write_range():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_write_range", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Write Range Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Updated: {result.get('updated_cells')} cells")
             return result
         except Exception as e:
@@ -168,8 +180,10 @@ async def test_list_tables():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_list_tables", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"List Tables Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             assert "tables" in result, "Response missing 'tables' field"
             if result.get("tables"):
                 print(f"  -> Found {len(result['tables'])} table(s)")
@@ -197,8 +211,10 @@ async def test_get_table_data():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_get_table_data", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Get Table Data Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             if result.get("headers"):
                 print(f"  -> Headers: {result['headers']}")
             if result.get("rows"):
@@ -225,8 +241,10 @@ async def test_add_table_row():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_add_table_row", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Add Table Row Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Added {result.get('added_rows')} row(s)")
             return result
         except Exception as e:
@@ -246,8 +264,10 @@ async def test_create_worksheet():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_create_worksheet", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Create Worksheet Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             if result.get("worksheet"):
                 print(f"  -> Created: {result['worksheet'].get('name')}")
             return result
@@ -268,8 +288,10 @@ async def test_delete_worksheet():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_delete_worksheet", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Delete Worksheet Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Deleted: {result.get('deleted')}")
             return result
         except Exception as e:
@@ -294,8 +316,10 @@ async def test_create_table():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_create_table", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Create Table Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             if result.get("table"):
                 print(f"  -> Created: {result['table'].get('name')}")
             return result
@@ -321,8 +345,10 @@ async def test_update_table_row():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_update_table_row", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Update Table Row Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             return result
         except Exception as e:
             print(f"Error testing update_table_row: {e}")
@@ -345,8 +371,10 @@ async def test_delete_table_row():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_delete_table_row", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Delete Table Row Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Deleted: {result.get('deleted')}")
             return result
         except Exception as e:
@@ -366,8 +394,10 @@ async def test_get_used_range():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_get_used_range", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Get Used Range Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Range: {result.get('range')}")
             print(f"  -> Size: {result.get('row_count')} rows x {result.get('column_count')} columns")
             return result
@@ -394,8 +424,10 @@ async def test_sort_range():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_sort_range", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Sort Range Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Sorted: {result.get('sorted')}")
             return result
         except Exception as e:
@@ -420,8 +452,10 @@ async def test_apply_filter():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_apply_filter", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Apply Filter Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Filtered: {result.get('filtered')}")
             return result
         except Exception as e:
@@ -444,8 +478,10 @@ async def test_clear_filter():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_clear_filter", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Clear Filter Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Cleared: {result.get('cleared')}")
             return result
         except Exception as e:
@@ -474,8 +510,10 @@ async def test_format_range():
     async with ExecutionContext(auth=auth) as context:
         try:
             result = await microsoft_excel.execute_action("excel_format_range", inputs, context)
+            assert result.type == ResultType.ACTION
+            result = result.result.data
             print(f"Format Range Result: {result}")
-            assert result.get("result"), f"Action failed: {result.get('error', 'Unknown error')}"
+
             print(f"  -> Formatted: {result.get('formatted')}")
             return result
         except Exception as e:
