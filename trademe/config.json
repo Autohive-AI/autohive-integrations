@@ -1,8 +1,8 @@
 {
     "name": "Trade Me for Sellers",
-    "version": "1.0.3",
+    "version": "2.0.0",
     "display_name": "Trade Me for Sellers",
-    "description": "Read Trade Me account details and seller listings in the sandbox or production environment.",
+    "description": "Read Trade Me account details, seller listings, and residential sale, rental, and commercial sale property listings.",
     "entry_point": "trademe.py",
     "supports_billing": false,
     "auth": {
@@ -16,35 +16,28 @@
                     "minLength": 1,
                     "format": "password",
                     "label": "Consumer key",
-                    "help_text": "Use the consumer key for the selected Trade Me environment."
+                    "help_text": "Use the consumer key for your approved Trade Me production application."
                 },
                 "consumer_secret": {
                     "type": "string",
                     "minLength": 1,
                     "format": "password",
                     "label": "Consumer secret",
-                    "help_text": "Use the consumer secret for the selected Trade Me environment."
+                    "help_text": "Use the consumer secret for your approved Trade Me production application."
                 },
                 "access_token": {
                     "type": "string",
                     "minLength": 1,
                     "format": "password",
                     "label": "Access token",
-                    "help_text": "Use the access token for the selected Trade Me environment."
+                    "help_text": "Use the access token for your Trade Me production account."
                 },
                 "access_token_secret": {
                     "type": "string",
                     "minLength": 1,
                     "format": "password",
                     "label": "Access token secret",
-                    "help_text": "Use the access token secret for the selected Trade Me environment."
-                },
-                "environment": {
-                    "type": "string",
-                    "pattern": "^(?:[sS][aA][nN][dD][bB][oO][xX]|[pP][rR][oO][dD][uU][cC][tT][iI][oO][nN])$",
-                    "default": "sandbox",
-                    "label": "Environment",
-                    "help_text": "Enter sandbox or production in any letter case. Sandbox is the default. Production requires a separately approved application and credentials."
+                    "help_text": "Use the access token secret for your Trade Me production account."
                 }
             },
             "required": [
@@ -312,6 +305,469 @@
                 },
                 "required": [
                     "listing"
+                ]
+            }
+        },
+        "search_residential_properties": {
+            "display_name": "Search Residential Properties",
+            "description": "Read one page of residential properties for sale. Searches all available listings unless member_listing is supplied. Increase page for more results. No additional OAuth permission is required.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "search_string": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Keywords to search for."
+                    },
+                    "region": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property region ID from Get Property Locations."
+                    },
+                    "district": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property district ID from Get Property Locations."
+                    },
+                    "suburb": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*(,[1-9][0-9]*)*$",
+                        "description": "One suburb ID, or comma-separated suburb IDs from Get Property Locations."
+                    },
+                    "member_listing": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Limit results to this seller member ID. Omit or use 0 to search all listings available to the application."
+                    },
+                    "price_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum sale price in whole NZD. Trade Me uses supported price steps. An unsupported minimum becomes NZD 1,000. Check returned prices when exact bounds matter."
+                    },
+                    "price_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum sale price in whole NZD. Trade Me uses supported price steps. An unsupported maximum removes the upper limit. Check returned prices when exact bounds matter."
+                    },
+                    "bedrooms_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum bedrooms. Use 0 for a studio."
+                    },
+                    "bedrooms_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum bedrooms."
+                    },
+                    "bathrooms_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum bathrooms."
+                    },
+                    "bathrooms_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum bathrooms."
+                    },
+                    "sort_order": {
+                        "type": "string",
+                        "enum": [
+                            "Default",
+                            "PriceAsc",
+                            "PriceDesc",
+                            "ExpiryDesc"
+                        ],
+                        "description": "Default shows featured listings first. ExpiryDesc shows the latest listings."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Page number, starting at 1.",
+                        "default": 1
+                    },
+                    "rows": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Results per page. This integration limits requests to 100 rows.",
+                        "maximum": 100,
+                        "default": 50
+                    },
+                    "property_type": {
+                        "type": "string",
+                        "enum": [
+                            "Apartment",
+                            "House",
+                            "Section",
+                            "Townhouse",
+                            "Unit",
+                            "Dwelling",
+                            "BareLand"
+                        ],
+                        "description": "Property type to search for."
+                    }
+                },
+                "required": [],
+                "additionalProperties": false
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        },
+                        "description": "Matching property listings with original Trade Me field names. Restricted listings may be excluded."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Total matching items reported by Trade Me."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "description": "Page returned by Trade Me."
+                    },
+                    "page_size": {
+                        "type": "integer",
+                        "description": "PageSize returned by Trade Me."
+                    },
+                    "total_count_truncated": {
+                        "type": "boolean",
+                        "description": "True when Trade Me capped the total result count."
+                    }
+                },
+                "required": [
+                    "items",
+                    "total_count",
+                    "page",
+                    "page_size",
+                    "total_count_truncated"
+                ]
+            }
+        },
+        "search_rental_properties": {
+            "display_name": "Search Rental Properties",
+            "description": "Read one page of residential rental properties. Searches all available listings unless member_listing is supplied. Increase page for more results. No additional OAuth permission is required.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "search_string": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Keywords to search for."
+                    },
+                    "region": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property region ID from Get Property Locations."
+                    },
+                    "district": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property district ID from Get Property Locations."
+                    },
+                    "suburb": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*(,[1-9][0-9]*)*$",
+                        "description": "One suburb ID, or comma-separated suburb IDs from Get Property Locations."
+                    },
+                    "member_listing": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Limit results to this seller member ID. Omit or use 0 to search all listings available to the application."
+                    },
+                    "price_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum price in whole NZD. For rentals, this is weekly rent."
+                    },
+                    "price_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum price in whole NZD. For rentals, this is weekly rent."
+                    },
+                    "bedrooms_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum bedrooms. Use 0 for a studio."
+                    },
+                    "bedrooms_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum bedrooms."
+                    },
+                    "bathrooms_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum bathrooms."
+                    },
+                    "bathrooms_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum bathrooms."
+                    },
+                    "sort_order": {
+                        "type": "string",
+                        "enum": [
+                            "Default",
+                            "PriceAsc",
+                            "PriceDesc",
+                            "ExpiryDesc"
+                        ],
+                        "description": "Default shows featured listings first. ExpiryDesc shows the latest listings."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Page number, starting at 1.",
+                        "default": 1
+                    },
+                    "rows": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Results per page. This integration limits requests to 100 rows.",
+                        "maximum": 100,
+                        "default": 50
+                    },
+                    "property_type": {
+                        "type": "string",
+                        "enum": [
+                            "Apartment",
+                            "CarPark",
+                            "House",
+                            "Townhouse",
+                            "Unit"
+                        ],
+                        "description": "Property type to search for."
+                    },
+                    "pets_ok": {
+                        "type": "boolean",
+                        "description": "If true, only return properties where pets are allowed or negotiable."
+                    },
+                    "available_now": {
+                        "type": "boolean",
+                        "description": "If true, only return properties available today or earlier."
+                    }
+                },
+                "required": [],
+                "additionalProperties": false
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        },
+                        "description": "Matching property listings with original Trade Me field names. Restricted listings may be excluded."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Total matching items reported by Trade Me."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "description": "Page returned by Trade Me."
+                    },
+                    "page_size": {
+                        "type": "integer",
+                        "description": "PageSize returned by Trade Me."
+                    },
+                    "total_count_truncated": {
+                        "type": "boolean",
+                        "description": "True when Trade Me capped the total result count."
+                    }
+                },
+                "required": [
+                    "items",
+                    "total_count",
+                    "page",
+                    "page_size",
+                    "total_count_truncated"
+                ]
+            }
+        },
+        "search_commercial_properties": {
+            "display_name": "Search Commercial Properties",
+            "description": "Read one page of commercial properties for sale. Searches all available listings unless member_listing is supplied. Increase page for more results. No additional OAuth permission is required.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "search_string": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Keywords to search for."
+                    },
+                    "region": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property region ID from Get Property Locations."
+                    },
+                    "district": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Property district ID from Get Property Locations."
+                    },
+                    "suburb": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*(,[1-9][0-9]*)*$",
+                        "description": "One suburb ID, or comma-separated suburb IDs from Get Property Locations."
+                    },
+                    "member_listing": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Limit results to this seller member ID. Omit or use 0 to search all listings available to the application."
+                    },
+                    "price_min": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Minimum sale price in whole NZD."
+                    },
+                    "price_max": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Maximum sale price in whole NZD."
+                    },
+                    "sort_order": {
+                        "type": "string",
+                        "enum": [
+                            "Default",
+                            "PriceAsc",
+                            "PriceDesc",
+                            "ExpiryDesc"
+                        ],
+                        "description": "Default shows featured listings first. ExpiryDesc shows the latest listings."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Page number, starting at 1.",
+                        "default": 1
+                    },
+                    "rows": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Results per page. This integration limits requests to 100 rows.",
+                        "maximum": 100,
+                        "default": 50
+                    },
+                    "usage": {
+                        "type": "string",
+                        "enum": [
+                            "CarPark",
+                            "DevelopmentSite",
+                            "HotelLeisure",
+                            "Industrial",
+                            "Office",
+                            "Retail",
+                            "Tourism"
+                        ],
+                        "description": "Commercial land or building use."
+                    }
+                },
+                "required": [],
+                "additionalProperties": false
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        },
+                        "description": "Matching property listings with original Trade Me field names. Restricted listings may be excluded."
+                    },
+                    "total_count": {
+                        "type": "integer",
+                        "description": "Total matching items reported by Trade Me."
+                    },
+                    "page": {
+                        "type": "integer",
+                        "description": "Page returned by Trade Me."
+                    },
+                    "page_size": {
+                        "type": "integer",
+                        "description": "PageSize returned by Trade Me."
+                    },
+                    "total_count_truncated": {
+                        "type": "boolean",
+                        "description": "True when Trade Me capped the total result count."
+                    }
+                },
+                "required": [
+                    "items",
+                    "total_count",
+                    "page",
+                    "page_size",
+                    "total_count_truncated"
+                ]
+            }
+        },
+        "get_property_listing": {
+            "display_name": "Get Property Listing",
+            "description": "Read a property listing by ID without requiring ownership or increasing its view count. Returns an error for a non-property listing. No additional OAuth permission is required.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "listing_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Trade Me property listing ID."
+                    }
+                },
+                "required": [
+                    "listing_id"
+                ],
+                "additionalProperties": false
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "listing": {
+                        "type": "object",
+                        "description": "Property listing details with original Trade Me field names."
+                    }
+                },
+                "required": [
+                    "listing"
+                ]
+            }
+        },
+        "get_property_locations": {
+            "display_name": "Get Property Locations",
+            "description": "Read property regions, districts, and suburbs with their IDs. Optional region and district filters are applied locally. No additional OAuth permission is required.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "region": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Only return this property region ID."
+                    },
+                    "district": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Only return this district within its region."
+                    }
+                },
+                "required": [],
+                "additionalProperties": false
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "locations": {
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        },
+                        "description": "Region objects containing Districts and Suburbs with original Trade Me field names. Empty when no location matches."
+                    }
+                },
+                "required": [
+                    "locations"
                 ]
             }
         }
