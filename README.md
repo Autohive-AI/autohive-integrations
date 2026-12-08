@@ -60,6 +60,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [box](box): Manages files and folders in Box cloud storage. Supports listing shared folders, searching files, downloading file contents, uploading files, and browsing folder contents with recursive support. Uses OAuth2 authentication.
 
+### Lightspeed Retail X-Series
+
+[lightspeed](lightspeed): Lightspeed Retail X-Series integration with 13 read actions for account details, outlets, products and families, inventory, sales, customers, suppliers, and stock orders. Includes 3 write actions to create and update customers and create OPEN supplier stock orders with items. Supports page cursors, receipt and customer search, explicit partial-order errors, and writes without automatic retries. Uses platform OAuth with the scopes required by these actions.
+
 ### Dropbox
 
 [dropbox](dropbox): Cloud file storage integration with Dropbox API v2 for comprehensive file and folder management. Supports folder listing with recursive browsing and cursor-based pagination, file and folder metadata retrieval, temporary download link generation (valid for 4 hours), file uploads with conflict handling modes (add, overwrite), folder creation, and complete file operations (delete, move, copy with autorename support). Features OAuth 2.0 authentication with automatic token management and support for mounted folders. Includes 8 actions covering file browsing, metadata access, uploads, and file organization. Ideal for file synchronization, backup workflows, document management, and cloud storage automation.
@@ -359,9 +363,18 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [gitlab](gitlab): Read-only GitLab integration for DevOps monitoring via GitLab REST API v4. Supports project browsing (list, get projects with statistics), issue tracking (list with filtering by state/labels/milestone/assignee, get issue details), merge request review (list, get, view changes/diffs, list commits in MRs), branch inspection (list, get branch details with protection status), commit history (list commits with date/path/author filtering, get commit details with stats, view commit diffs), CI/CD pipeline monitoring (list pipelines with status filtering, get pipeline details, list pipeline jobs), repository access (list directory tree recursively, get file contents as base64 or raw text, compare branches), and container registry access (list repositories, get repository details, list and get image tags). Features OAuth 2.0 platform authentication with read_api, read_user, read_repository, read_registry, and related scopes, automatic project ID encoding for path-based identifiers, pagination support (up to 100 per page), and comprehensive error handling. Includes 25 read-only actions covering user info, projects, issues, merge requests, branches, commits, pipelines, repository, and container registry. Ideal for DevOps monitoring, code review workflows, CI/CD status tracking, and GitLab data access.
 
+### Unleashed
+
+[unleashed](unleashed): Unleashed inventory and sales workflows with 39 actions for products, stock, pricing, customers, sales orders and lines, shipments, invoices, quotes and reference data. Uses custom API ID/Key authentication with signed requests, connected-company identification and independent write verification.
+
 ### X (formerly Twitter)
 
 [X](x): X (formerly Twitter) integration for social media automation via X API v2. Supports post lifecycle management (create, get, delete, search posts with advanced query operators), combined post-with-media action for streamlined content publishing with images, GIFs, and videos, bookmark management (get, add, remove bookmarks), repost operations, follow/unfollow users, and user profile retrieval. Features connected account support for automatic user info retrieval and pagination support for large datasets. Uses OAuth 2.0 with PKCE authentication. Includes 15 actions covering posts, bookmarks, reposts, and user operations. Ideal for social media automation, content scheduling, brand monitoring, content curation, and community management workflows.
+
+### NZ Post
+
+[nz-post](nz-post): Search New Zealand addresses, check address matches, retrieve ParcelAddress and postal details, and search partial addresses. Includes 5 lookup actions using ParcelAddress and NZPost.AddressChecker with Autohive's shared application credentials and automatic token renewal. Users do not need a NZ Post account or connection. Deployment requires approved access to both APIs and approval for the intended use. Rates and label creation are outside this release.
+
 ### NZBN (New Zealand Business Number)
 
 [nzbn](nzbn): Integration with the New Zealand Business Number (NZBN) API for searching and retrieving business entity information from the NZBN Register. Supports searching entities by name, trading name, or NZBN with filters for entity type and status, retrieving detailed entity information, accessing addresses, roles/officers, trading names, GST numbers, and industry classifications (ANZSIC codes), and tracking entity changes over time. Features token-optimized entity summary action with 99% LLM token savings (returns only NZBN, entity name, and registered office), 2-legged OAuth (Client Credentials) authentication with automatic token caching and refresh, zero-config experience for end users with server-side credential injection, sandbox and production environment support, and comprehensive error handling. Includes 10 actions covering entity search, full and summarized details retrieval, and change tracking. Ideal for business verification, due diligence, compliance workflows, and NZ company data integration.
@@ -386,6 +399,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [shopify-customer](shopify-customer): Facilitates customer self-service through the Shopify Customer Account API. Supports authenticated customer operations, including viewing and updating profiles, managing address books (list, create, update, delete, set default), and accessing order history. Features OAuth 2.0 with PKCE authentication helpers.
 
+### SQL Database
+
+[sql-database](sql-database): Query and update Microsoft SQL Server (including Azure SQL), PostgreSQL and MySQL/MariaDB databases using a connection string. Provides a read-only `query` action with layered SQL validation and database transaction protections, and an `execute` action for INSERT, UPDATE, DELETE and MERGE with RETURNING/OUTPUT support. Includes parameter binding, row limits, timeouts, TLS options and a WHERE-clause guard. Uses custom authentication with a database type and masked connection string. Use a database login restricted to reading for connections that must never write data. Ideal for reporting, data lookups and operational record updates.
+
 ### Supabase
 
 [supabase](supabase): Backend-as-a-Service integration with Supabase for database operations, storage management, and user authentication administration. Supports full database CRUD operations via PostgREST (select with filtering/ordering/pagination, insert with upsert support, update, delete), PostgreSQL function calls (RPC), storage bucket management (list, get, create, delete buckets), file operations (list files, delete files, get public URLs), and auth user administration (list, get, delete users). Features custom API key authentication with Project URL and Service Role Secret, PostgREST filter operators (eq, neq, gt, gte, lt, lte, like, ilike, is, in), pagination support with Range headers, and comprehensive error handling. Includes 15 actions covering database operations, storage management, and auth administration. Ideal for backend automation, data management, file storage workflows, and user administration.
@@ -407,6 +424,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### YouTube
 
 [youtube](youtube): YouTube Data API v3 integration for managing videos, channels, playlists, and comments. Supports video search and retrieval, channel information, playlist management, and comment operations. Features OAuth2 authentication with YouTube scopes. Ideal for content automation, analytics, and video workflow management.
+### Trade Me for Sellers
+
+[trademe](trademe): Read account details and seller listings with Trade Me OAuth 1.0a custom authentication. Includes five actions for profile details, active listings, sold items, unsold items, and seller listing details. Defaults to the sandbox. Includes local sandbox authorization and read-only live tests.
+
 ### Toggl Track
 
 [toggl](toggl): Time tracking integration with Toggl Track API for managing time entries and workspace data. Supports creating time entries with start/stop times, descriptions, project assignments, billable flags, and tags. Features API token authentication via HTTP Basic Auth. Ideal for automating time tracking workflows and logging billable hours.
@@ -426,6 +447,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 ### OpenRouteService
 
 [openrouteservice](openrouteservice): Geocode addresses, create exact drive-time isochrone GeoJSON polygons, and calculate labelled road-network travel-time matrices through OpenRouteService. Uses an API-key connection, defaults address searches to New Zealand, flags low-confidence matches for human confirmation, and returns rate-limit retry guidance for spatial catchment workflows.
+
+### WorkflowMAX
+
+[workflowmax](workflowmax): Manage clients, jobs, job notes and timesheets using WorkflowMAX API v2. Retrieve staff, tasks, quotes, invoices, suppliers and purchase orders with explicit pagination. Uses the existing `WorkflowMax` platform OAuth provider.
 
 ### WorkZappy
 

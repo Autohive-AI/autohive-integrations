@@ -13,28 +13,19 @@ Run destructive tests (sites / deploys created on the real account):
 Never runs in CI — the default pytest marker filter (-m unit) excludes these.
 """
 
-import os
-
 import asyncio
 
 import aiohttp
 import pytest
-from autohive_integrations_sdk import FetchResponse, HTTPError
+import pytest_asyncio
+from autohive_integrations_sdk import ExecutionContext
 from autohive_integrations_sdk.integration import ResultType
-from unittest.mock import AsyncMock, MagicMock
 
 import netlify as netlify_mod  # noqa: E402
 
 netlify_integration = netlify_mod.netlify
 
 pytestmark = pytest.mark.integration
-
-ACCESS_TOKEN = os.environ.get("NETLIFY_ACCESS_TOKEN", "")
-
-# Netlify throttles site/deploy creation hard, so the destructive suite needs to
-# wait its turn. These make the full destructive run take a few minutes.
-RATE_LIMIT_RETRIES = 6
-RATE_LIMIT_BACKOFF_SECONDS = 30
 
 
 async def cleanup_site(live_context, site_id):
@@ -73,48 +64,17 @@ async def fetch_deployed_page(url, attempts=10, delay=3):
     return status, body
 
 
-@pytest.fixture
-def live_context():
-    if not ACCESS_TOKEN:
+@pytest_asyncio.fixture
+async def live_context(env_credentials, request):
+    token = env_credentials("NETLIFY_ACCESS_TOKEN")
+    if not token:
         pytest.skip("NETLIFY_ACCESS_TOKEN not set — skipping integration tests")
-
-    async def real_fetch(url, *, method="GET", params=None, json=None, headers=None, data=None, **kwargs):
-        auth_headers = {"Authorization": f"Bearer {ACCESS_TOKEN}"}
-        merged_headers = {**auth_headers, **(headers or {})}
-
-        # Netlify rate-limits site and deploy creation aggressively (observed:
-        # roughly two per minute, then "API Deploy rate limit surpassed"). The
-        # destructive suite creates a site per test, so back off and retry on
-        # 429 rather than reporting a rate limit as a test failure.
-        for attempt in range(RATE_LIMIT_RETRIES):
-            async with aiohttp.ClientSession() as session:
-                async with session.request(
-                    method,
-                    url,
-                    params=params,
-                    json=json,
-                    headers=merged_headers,
-                    data=data,
-                ) as resp:
-                    try:
-                        resp_data = await resp.json(content_type=None)
-                    except Exception:
-                        resp_data = await resp.text()
-
-                    if resp.status == 429 and attempt < RATE_LIMIT_RETRIES - 1:
-                        await asyncio.sleep(RATE_LIMIT_BACKOFF_SECONDS)
-                        continue
-
-                    if not resp.ok:
-                        raise HTTPError(resp.status, str(resp_data))
-                    return FetchResponse(status=resp.status, headers=dict(resp.headers), data=resp_data)
-
-        raise HTTPError(429, "Netlify rate limit did not clear within the retry budget")
-
-    ctx = MagicMock(name="ExecutionContext")
-    ctx.fetch = AsyncMock(side_effect=real_fetch)
-    ctx.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": ACCESS_TOKEN}}
-    return ctx
+    auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": token}}
+    async with ExecutionContext(auth=auth) as context:
+        # Each destructive test creates at most one site and one deploy; let the quota window clear.
+        if request.node.get_closest_marker("destructive"):
+            await asyncio.sleep(65)
+        yield context
 
 
 # =============================================================================
@@ -512,5 +472,65 @@ class TestDeployPathEscaping:
             deploys = await netlify_integration.execute_action("list_deploys", {"site_id": site_id}, live_context)
             assert deploys.result.data["deploys"] == []
 
+        finally:
+            await cleanup_site(live_context, site_id)
+
+
+@pytest.mark.destructive
+class TestZipDeployLifecycle:
+    async def test_zip_serves_complete_html_and_binary_asset(self, live_context):
+        import base64
+        from io import BytesIO
+        from uuid import uuid4
+        from zipfile import ZipFile
+
+        # A real PNG and a large generated page catch text conversion/truncation.
+        image = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1cAAAAASUVORK5CYII="
+        )
+        html = ("<!doctype html><html><body>" + "<!-- generated content -->" * 20000 + "ZIP-END</body></html>").encode()
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("index.html", html)
+            archive.writestr("assets/pixel.png", image)
+
+        site_id = None
+        try:
+            created = await netlify_integration.execute_action(
+                "create_site", {"name": f"autohive-zip-test-{uuid4().hex[:12]}"}, live_context
+            )
+            assert created.type == ResultType.ACTION, getattr(created.result, "message", "")
+            site_id = created.result.data["site"]["id"]
+            result = await netlify_integration.execute_action(
+                "create_deploy",
+                {
+                    "site_id": site_id,
+                    "file": {
+                        "name": "site.zip",
+                        "contentType": "application/zip",
+                        "content": base64.b64encode(buffer.getvalue()).decode("ascii"),
+                    },
+                },
+                live_context,
+            )
+            assert result.type == ResultType.ACTION, getattr(result.result, "message", "")
+            deploy = result.result.data["deploy"]
+            for _ in range(40):
+                if deploy["state"] in {"ready", "error"}:
+                    break
+                await asyncio.sleep(3)
+                polled = await netlify_integration.execute_action(
+                    "get_deploy", {"deploy_id": deploy["id"]}, live_context
+                )
+                assert polled.type == ResultType.ACTION, getattr(polled.result, "message", "")
+                deploy = polled.result.data["deploy"]
+            assert deploy["state"] == "ready", f"ZIP deploy did not become ready: {deploy['state']}"
+            url = deploy.get("deploy_ssl_url") or result.result.data["deploy_url"]
+            assert url
+            async with aiohttp.ClientSession() as session:
+                for path, expected in [("/index.html", html), ("/assets/pixel.png", image)]:
+                    async with session.get(url.rstrip("/") + path) as response:
+                        assert response.status == 200
+                        assert await response.read() == expected, f"Deployed bytes differ for {path}"
         finally:
             await cleanup_site(live_context, site_id)

@@ -2919,6 +2919,11 @@ class GetCompanyPropertiesActionHandler(ActionHandler):
                     "hubspotDefined": prop.get("hubspotDefined", True),
                     "description": prop.get("description"),
                     "options": prop.get("options", []),
+                    **{
+                        key: prop[key]
+                        for key in ("modificationMetadata", "calculated", "hasUniqueValue")
+                        if key in prop
+                    },
                 }
                 for prop in results
             ]
@@ -2963,6 +2968,11 @@ class GetDealPropertiesActionHandler(ActionHandler):
                     "hubspotDefined": prop.get("hubspotDefined", True),
                     "description": prop.get("description"),
                     "options": prop.get("options", []),
+                    **{
+                        key: prop[key]
+                        for key in ("modificationMetadata", "calculated", "hasUniqueValue")
+                        if key in prop
+                    },
                 }
                 for prop in results
             ]
@@ -3007,6 +3017,11 @@ class GetContactPropertiesActionHandler(ActionHandler):
                     "hubspotDefined": prop.get("hubspotDefined", True),
                     "description": prop.get("description"),
                     "options": prop.get("options", []),
+                    **{
+                        key: prop[key]
+                        for key in ("modificationMetadata", "calculated", "hasUniqueValue")
+                        if key in prop
+                    },
                 }
                 for prop in results
             ]
@@ -4813,6 +4828,10 @@ class GetObjectPropertiesHandler(ActionHandler):
                         ],
                     }
                 )
+            if include_details:
+                summary.update(
+                    {key: prop[key] for key in ("modificationMetadata", "calculated", "hasUniqueValue") if key in prop}
+                )
             if pipelines is not None and prop.get("externalOptions") and not prop.get("options"):
                 if prop.get("name") == fields[0]:
                     summary["options"] = [{"label": row["label"], "value": row["id"]} for row in pipelines]
@@ -4825,6 +4844,107 @@ class GetObjectPropertiesHandler(ActionHandler):
             properties.append(summary)
 
         return ActionResult(data={"properties": properties, "total": len(properties)}, cost_usd=None)
+
+
+@hubspot.action("create_crm_object")
+class CreateCrmObjectHandler(ActionHandler):
+    """Create a Contact, Company, Deal or custom-object record."""
+
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        object_type = inputs["object_type"]
+        properties = {name: _property_value(value) for name, value in inputs["properties"].items()}
+        try:
+            # A timed-out create may have succeeded. Never automatically resend it.
+            response = await fetch_with_rate_limit_retries(
+                context,
+                f"{OBJECTS_API_URL}/{object_type}",
+                method="POST",
+                json={"properties": properties},
+                headers={"Content-Type": "application/json"},
+                resend_on_connection_error=False,
+            )
+        except REQUEST_ERRORS as e:
+            message = f"Failed to create {object_type}: {_error_text(e)}"
+            if _outcome_unknown(e):
+                message += "; the record may have been created. Reconcile before retrying, or use a unique-key upsert"
+            return ActionError(message=message)
+        return ActionResult(data={"record": await parse_response(response)}, cost_usd=None)
+
+
+@hubspot.action("update_crm_object")
+class UpdateCrmObjectHandler(ActionHandler):
+    """Set properties on an existing Contact, Company, Deal or custom-object record."""
+
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        object_type = inputs["object_type"]
+        record_id = inputs["record_id"]
+        properties = {name: _property_value(value) for name, value in inputs["properties"].items()}
+        try:
+            response = await fetch_with_rate_limit_retries(
+                context,
+                f"{OBJECTS_API_URL}/{object_type}/{record_id}",
+                method="PATCH",
+                json={"properties": properties},
+                headers={"Content-Type": "application/json"},
+                resend_on_connection_error=False,
+            )
+        except REQUEST_ERRORS as e:
+            return ActionError(message=f"Failed to update {object_type} {record_id}: {_error_text(e)}")
+        return ActionResult(data={"record": await parse_response(response)}, cost_usd=None)
+
+
+@hubspot.action("upsert_crm_object")
+class UpsertCrmObjectHandler(ActionHandler):
+    """Use HubSpot's native upsert with a custom unique key, without a search/create race."""
+
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        object_type = inputs["object_type"]
+        id_property = inputs["id_property"]
+        id_value = inputs["id_value"]
+        properties = {name: _property_value(value) for name, value in inputs["properties"].items()}
+        if id_property in properties and properties[id_property] != id_value:
+            return ActionError(message="The unique property in properties must match id_value")
+        retry_sleep_budget = {"remaining": 10}
+        try:
+            response = await fetch_with_rate_limit_retries(
+                context,
+                f"{PROPERTIES_API_URL}/{object_type}/{id_property}",
+                retry_sleep_budget=retry_sleep_budget,
+            )
+            definition = await parse_response(response)
+            if not definition.get("hasUniqueValue"):
+                return ActionError(
+                    message="id_property must be a custom property with hasUniqueValue=true. "
+                    "Use upsert_contacts for email matching"
+                )
+            if (definition.get("modificationMetadata") or {}).get("readOnlyValue"):
+                return ActionError(message="The unique identifier property is read-only")
+            properties[id_property] = id_value
+            response = await fetch_with_rate_limit_retries(
+                context,
+                f"{OBJECTS_API_URL}/{object_type}/batch/upsert",
+                retry_sleep_budget=retry_sleep_budget,
+                method="POST",
+                json={"inputs": [{"idProperty": id_property, "id": id_value, "properties": properties}]},
+                headers={"Content-Type": "application/json"},
+                resend_on_connection_error=False,
+            )
+        except REQUEST_ERRORS as e:
+            return ActionError(
+                message=f"Failed to upsert {object_type}: {_error_text(e)}; "
+                "retry with the same unique key and values to reconcile an uncertain write"
+            )
+        data = await parse_response(response) or {}
+        reason = _unfinished_batch_reason(data)
+        if reason:
+            return ActionError(message=f"HubSpot {reason} the upsert; reconcile using the same unique key")
+        results = data.get("results", [])
+        if data.get("errors") or data.get("numErrors") or len(results) != 1 or not results[0].get("id"):
+            return ActionError(
+                message="HubSpot did not confirm one successful upsert. "
+                "Check the property mapping and reconcile using the same unique key"
+            )
+        return ActionResult(data={"record": results[0]}, cost_usd=None)
 
 
 @hubspot.action("search_owners")

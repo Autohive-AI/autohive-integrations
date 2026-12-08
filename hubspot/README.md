@@ -1540,3 +1540,154 @@ settings left blank are reported as skipped, not passed.
 
 - **Create Call** logs a CRM call activity. Supply a title and optionally the call timestamp, notes, duration in milliseconds, owner ID, or contact ID. It returns the created call record and does not place a phone call.
 - **Update Meeting** takes the HubSpot CRM meeting ID and at least one field to change: title, description, internal notes, location, start time, end time, or outcome. Unspecified fields are preserved. The action updates the CRM activity and returns the updated meeting record. It does not send a calendar invite.
+
+## Fundraising records and webhook reconciliation
+
+The generic read actions already support custom objects: `get_object_schemas`,
+`get_object_properties`, `search_crm_objects`, and `get_crm_objects`. Use
+`get_association_labels` and `create_association` to link records. A custom
+property on a Contact is different from a separate custom object; always use
+its actual object type ID.
+
+### Record writes
+
+| Action | Required inputs | Output |
+| --- | --- | --- |
+| `create_crm_object` | `object_type`, `properties` | `record` with ID and properties |
+| `update_crm_object` | `object_type`, `record_id`, `properties` | Updated `record` |
+| `upsert_crm_object` | `object_type`, `id_property`, `id_value`, `properties` | Created or updated `record` |
+
+These write actions accept `contacts`, `companies`, `deals`, or custom object IDs
+such as `2-123`. Custom object writes require the `crm.objects.custom.write`
+scope and a HubSpot account entitled to custom objects. Add this permission to
+the HubSpot OAuth app's optional scopes, include it in the platform provider's
+requested scopes, deploy the integration, and reauthorise the connection.
+Changing `config.json` alone does not update the provider or an existing grant.
+The platform's HubSpot authorisation flow sends feature scopes as optional;
+accounts that cannot grant a scope can still connect, but cannot use its actions.
+
+Use internal property names and option values. Numbers and booleans are sent in
+HubSpot's string format; null or an empty string clears a value. A list of strings
+sets multiple checkbox selections, replacing existing selections. To append an
+option without removing existing roles, use a leading semicolon string, such as
+`;donor`, with the account's actual internal option value. Dates must already be
+formatted for HubSpot, for example `2026-11-30` for a date property.
+
+`get_object_properties` and the Contact/Company/Deal property-discovery actions
+return `modificationMetadata`, `calculated` and `hasUniqueValue` when supplied by
+HubSpot and `include_details` is true. Missing metadata is not a writable guarantee.
+
+### Upsert a gift without a search and create race
+
+Create a custom unique property on the gift object in HubSpot first, such as
+`stripe_payment_id`, with `hasUniqueValue=true`. The upsert action verifies that
+property before calling HubSpot's native batch upsert endpoint with one record.
+It intentionally does not use email; use `upsert_contacts` for email matching.
+
+```json
+{
+  "object_type": "2-123",
+  "id_property": "stripe_payment_id",
+  "id_value": "pi_example",
+  "properties": {
+    "amount_received": 25,
+    "receipt_issued": false
+  }
+}
+```
+
+The object ID and property names above are examples, not a customer schema.
+Use the same payment key when reconciling repeated events for the same gift.
+Multiple event types can describe one payment, so an event ID alone is not a
+suitable gift identifier. A subscription ID alone would collapse recurring
+instalments into one gift. Unique-key upsert prevents duplicate gift records;
+it does not make emails, totals incremented by the agent, or multi-record
+workflows exactly once. Set absolute values and retain durable workflow state
+outside an integration invocation.
+
+A plain create is not automatically resent after a connection error. An uncertain
+create may already have succeeded; reconcile it before trying again. Upsert
+responses that are pending, canceled, incomplete or contain errors are not
+reported as successful. A failed multi-step workflow is not rolled back.
+
+### Acceptance checks before enabling a customer workflow
+
+1. Confirm the canonical gift record, associations and exact property schema.
+2. Confirm the connected account has the custom read, schema read and write grants.
+3. In a sandbox, upsert one unique payment key twice and confirm one record ID.
+4. Confirm a second payment creates another gift, including recurring instalments.
+5. Add the donor role to an existing parent and confirm both roles remain.
+6. Link the gift to its Contact/Company and verify the association direction/label.
+7. Test invalid options, missing permissions and interrupted requests.
+8. Agree how refunds, partial payments and grant approval differ from money received.
+
+This integration supplies actions, not a webhook server or durable event ledger.
+The receiver must verify webhook signatures, handle delivery retries and ordering,
+and coordinate multi-step side effects. Schema and pipeline setup remain HubSpot
+configuration; no customer-specific schema is hardcoded here.
+
+Official references: [object writes and upsert](https://developers.hubspot.com/docs/api-reference/legacy/crm/using-object-apis),
+[property metadata and value formats](https://developers.hubspot.com/docs/api-reference/legacy/crm/properties/guide),
+[custom objects](https://developers.hubspot.com/docs/api-reference/legacy/crm/objects/custom-objects/guide),
+[OAuth scope configuration](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/scopes).
+
+Read-only live checks for custom-object discovery are included in
+`tests/test_hubspot_integration.py`. Set `HUBSPOT_TEST_CUSTOM_OBJECT_TYPE` to a
+dedicated test object's type ID and run the documented read-only test command.
+Writes require the sandbox acceptance checks below; they are not run automatically.
+
+
+### Fundraising sandbox acceptance tests
+
+The fundraising live tests use SDK 2.1.0's real `ExecutionContext`, preserving
+OAuth injection, response parsing and HTTP errors. A guard rejects writes during
+read-only tests and rejects destinations outside `https://api.hubapi.com`.
+The older tests retain their existing fixture.
+
+Run read-only discovery/search first:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m "integration and not destructive" -k TestFundraisingCustomObjectReads
+```
+
+For write acceptance, prepare a dedicated sandbox custom object with a custom
+unique string property, an editable text property, and a multiple-checkbox
+property with at least two allowed values. Set `HUBSPOT_SANDBOX_ACCESS_TOKEN`
+to a fresh OAuth token for that sandbox, with custom-object read/write and
+property-schema read permissions. The tests never fall back to
+`HUBSPOT_ACCESS_TOKEN` for writes.
+
+Set `HUBSPOT_TEST_FUNDRAISING_FIXTURE` to JSON using your actual internal names:
+
+```json
+{
+  "object_type": "2-123",
+  "id_property": "test_payment_id",
+  "text_property": "test_description",
+  "checkbox_property": "test_roles",
+  "checkbox_values": ["parent", "donor"],
+  "required_properties": {"record_name": "Autohive disposable acceptance record"}
+}
+```
+
+`required_properties` supplies any other fields required to create that object;
+use string values and do not include the three properties under test. Use an
+empty object if none are required. Tests validate the configured property
+metadata before creating records. They do not create or modify property schemas.
+
+**Warning: this command creates, updates and archives real sandbox records.**
+It requires the explicit destructive opt-in and both sandbox settings:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m "integration and destructive" --run-hubspot-destructive -k TestFundraisingSandboxWrites
+```
+
+The lifecycle tests read back creates and updates, check checkbox append,
+replacement and clearing, and check preservation of unrelated properties.
+Upserts with one key must return one record ID; a second key must produce a
+different ID. Every key uses a fresh test UUID. Teardown looks up each test key
+and archives its record, including after an uncertain create; cleanup errors
+fail the test and identify keys needing manual reconciliation. Credentials and
+fixture settings left blank are reported as skips, not successful acceptance.
+These tests must pass against the configured sandbox before enabling a customer
+workflow. Adding them does not itself establish live write verification.

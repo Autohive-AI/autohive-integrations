@@ -1,0 +1,322 @@
+[
+  {
+    "action": "get_me",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "me",
+    "method": "GET",
+    "result_key": "profile",
+    "is_list": false,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/settings/me/get-v2-me"
+  },
+  {
+    "action": "list_staff",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "staff",
+    "method": "GET",
+    "result_key": "staff",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/settings/staff/get-v2-staff"
+  },
+  {
+    "action": "list_tasks",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "tasks",
+    "method": "GET",
+    "result_key": "tasks",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/settings/task/get-v2-tasks"
+  },
+  {
+    "action": "list_job_categories",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "job-categories",
+    "method": "GET",
+    "result_key": "categories",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/settings/job/get-job-categories"
+  },
+  {
+    "action": "list_clients",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "clients",
+    "method": "GET",
+    "result_key": "clients",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/client/clients"
+  },
+  {
+    "action": "get_client",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "client_id": "00000000-0000-4000-8000-000000000456"
+    },
+    "path": "clients/00000000-0000-4000-8000-000000000456",
+    "method": "GET",
+    "result_key": "client",
+    "is_list": false,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/client/get-v2-clients-uuid"
+  },
+  {
+    "action": "create_client",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "name": "Autohive test client"
+    },
+    "path": "clients",
+    "method": "POST",
+    "result_key": "client",
+    "is_list": false,
+    "body": {
+      "name": "Autohive test client"
+    },
+    "source": "https://api-docs.workflowmax.com/objects/client/post-v2-clients"
+  },
+  {
+    "action": "update_client",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "client_id": "00000000-0000-4000-8000-000000000456",
+      "name": "Autohive updated record"
+    },
+    "path": "clients/00000000-0000-4000-8000-000000000456",
+    "method": "PUT",
+    "result_key": "client",
+    "is_list": false,
+    "body": {
+      "name": "Autohive updated record"
+    },
+    "source": "https://api-docs.workflowmax.com/objects/client/post-clients-copy"
+  },
+  {
+    "action": "list_jobs",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "jobs",
+    "method": "GET",
+    "result_key": "jobs",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/job-1/get-v2-jobs"
+  },
+  {
+    "action": "get_job",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "job_id": "00000000-0000-4000-8000-000000000456"
+    },
+    "path": "jobs/00000000-0000-4000-8000-000000000456",
+    "method": "GET",
+    "result_key": "job",
+    "is_list": false,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/job-1/get-v2-jobs-uuid"
+  },
+  {
+    "action": "create_job",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "client_id": "00000000-0000-4000-8000-000000000123",
+      "job_name": "Sample Job Name",
+      "status_id": "00000000-0000-4000-8000-000000000123",
+      "start_date": "2024-06-01",
+      "due_date": "2024-06-30",
+      "priority": "High"
+    },
+    "path": "jobs",
+    "method": "POST",
+    "result_key": "job",
+    "is_list": false,
+    "body": {
+      "clientUUID": "00000000-0000-4000-8000-000000000123",
+      "jobName": "Sample Job Name",
+      "statusUUID": "00000000-0000-4000-8000-000000000123",
+      "startDate": "2024-06-01",
+      "dueDate": "2024-06-30",
+      "priority": "High"
+    },
+    "source": "https://api-docs.workflowmax.com/objects/job-1/post-v2-jobs"
+  },
+  {
+    "action": "update_job",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "job_id": "00000000-0000-4000-8000-000000000456",
+      "client_id": "Autohive updated record"
+    },
+    "path": "jobs/00000000-0000-4000-8000-000000000456",
+    "method": "PUT",
+    "result_key": "job",
+    "is_list": false,
+    "body": {
+      "clientUUID": "Autohive updated record"
+    },
+    "source": "https://api-docs.workflowmax.com/objects/job-1/post-job-copy"
+  },
+  {
+    "action": "list_job_notes",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "jobs/notes",
+    "method": "GET",
+    "result_key": "notes",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/job-note/get-job-notes"
+  },
+  {
+    "action": "add_job_note",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "job_id": "00000000-0000-4000-8000-000000000456",
+      "title": "Autohive test note",
+      "note": "A test note created only in a dedicated test organisation."
+    },
+    "path": "jobs/00000000-0000-4000-8000-000000000456/notes",
+    "method": "POST",
+    "result_key": "note",
+    "is_list": false,
+    "body": {
+      "title": "Autohive test note",
+      "note": "A test note created only in a dedicated test organisation."
+    },
+    "source": "https://api-docs.workflowmax.com/objects/job-note/post-v2-jobs-jobuuid-notes"
+  },
+  {
+    "action": "list_timesheets",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "timesheets",
+    "method": "GET",
+    "result_key": "timesheets",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/timesheet/get-v2-timesheets"
+  },
+  {
+    "action": "get_timesheet",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "timesheet_id": "00000000-0000-4000-8000-000000000456"
+    },
+    "path": "timesheets/00000000-0000-4000-8000-000000000456",
+    "method": "GET",
+    "result_key": "timesheet",
+    "is_list": false,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/timesheet/get-v2-timesheets-uuid"
+  },
+  {
+    "action": "create_timesheet",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "job_task_id": "00000000-0000-4000-8000-000000000123",
+      "staff_id": "00000000-0000-4000-8000-000000000123",
+      "date": "2025-07-11",
+      "minutes": 30
+    },
+    "path": "timesheets",
+    "method": "POST",
+    "result_key": "timesheet",
+    "is_list": false,
+    "body": {
+      "jobTaskUUID": "00000000-0000-4000-8000-000000000123",
+      "staffUUID": "00000000-0000-4000-8000-000000000123",
+      "date": "2025-07-11",
+      "minutes": 30
+    },
+    "source": "https://api-docs.workflowmax.com/objects/timesheet/post-timesheet"
+  },
+  {
+    "action": "list_quotes",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "quotes",
+    "method": "GET",
+    "result_key": "quotes",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/quote/get-v2-quotes"
+  },
+  {
+    "action": "get_quote",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "quote_id": "00000000-0000-4000-8000-000000000456"
+    },
+    "path": "quotes/00000000-0000-4000-8000-000000000456",
+    "method": "GET",
+    "result_key": "quote",
+    "is_list": false,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/quote/get-v2-quotes-uuid"
+  },
+  {
+    "action": "list_invoices",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "invoices",
+    "method": "GET",
+    "result_key": "invoices",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/invoice/get-invoices"
+  },
+  {
+    "action": "get_invoice",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123",
+      "invoice_id": "00000000-0000-4000-8000-000000000456"
+    },
+    "path": "invoices/00000000-0000-4000-8000-000000000456",
+    "method": "GET",
+    "result_key": "invoice",
+    "is_list": false,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/invoice/get-invoice-uuid"
+  },
+  {
+    "action": "list_purchase_orders",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "purchase-orders",
+    "method": "GET",
+    "result_key": "purchase_orders",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/po-2/get-v2-purchase-orders-1"
+  },
+  {
+    "action": "list_suppliers",
+    "inputs": {
+      "account_id": "00000000-0000-4000-8000-000000000123"
+    },
+    "path": "suppliers",
+    "method": "GET",
+    "result_key": "suppliers",
+    "is_list": true,
+    "body": {},
+    "source": "https://api-docs.workflowmax.com/objects/supplier/get-suppliers"
+  }
+]
