@@ -1736,8 +1736,9 @@ the complete run needs:
 - `HUBSPOT_TEST_CAMPAIGN_ID`: a campaign with a landing page, form and blog-post
   asset. Their asset lists must contain the configured IDs.
 - `HUBSPOT_TEST_MARKETING_EMAIL_ID`: an unsent draft associated with that campaign.
-  The live test verifies that the draft exists in the email API and is included
-  in campaign assets after indexing has completed.
+  The live test verifies the draft and its campaign association in the email API.
+  Draft visibility in campaign assets differs between apps, so the action must
+  preserve the provider's actual asset list, including an empty list.
   It does not send or publish email to populate analytics.
 - `HUBSPOT_TEST_TRANSCRIPT_ID`: a stored transcript with speaker/timing/text
   utterances. Its call must be linked to the configured contact and deal and

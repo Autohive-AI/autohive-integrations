@@ -1975,13 +1975,18 @@ class TestRemainingActionCoverage:
         assert result.type == ResultType.ACTION, result.result
         assets = result.result.data["assets"]
         if asset_type == "MARKETING_EMAIL":
-            # Keep the associated email unsent; draft asset indexing can be delayed.
+            # Draft visibility differs between apps; preserve the actual provider response.
+            provider_assets = live_context.api_responses[-1]["results"]
+            assert [str(asset["id"]) for asset in assets] == [str(asset["id"]) for asset in provider_assets]
             emails = await hubspot.execute_action("get_marketing_emails", {"limit": 100}, live_context)
             assert emails.type == ResultType.ACTION, emails.result
             email = next(
                 row for row in emails.result.data["emails"] if str(row["id"]) == str(expected_assets[asset_type])
             )
             assert email["state"] == "DRAFT", "Use an unsent sandbox email fixture"
+            stored_email = await live_context.fetch(f"https://api.hubapi.com/marketing/v3/emails/{email['id']}")
+            assert stored_email.data["campaign"] == campaign_id
+            return
         assert assets, f"Attach a {asset_type} asset to the campaign fixture"
         assert any(str(asset["id"]) == str(expected_assets[asset_type]) for asset in assets)
 
