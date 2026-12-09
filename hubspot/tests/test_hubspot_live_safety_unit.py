@@ -42,14 +42,15 @@ async def test_unmarked_live_test_blocks_mutation_before_sending_http_request(me
 
 @pytest.mark.parametrize("account_type", ["DEVELOPER_TEST", "STANDARD"])
 async def test_writes_require_the_separate_sandbox_token_and_developer_test_account(account_type):
-    credentials = MagicMock(side_effect=lambda name: "fake-test-token" if name.endswith("ACCESS_TOKEN") else None)
+    values = {"HUBSPOT_ACCESS_TOKEN": uuid4().hex, "HUBSPOT_SANDBOX_ACCESS_TOKEN": uuid4().hex}
+    credentials = MagicMock(side_effect=values.get)
     context = MagicMock()
     sdk_fetch = AsyncMock(return_value=FetchResponse(status=200, headers={}, data={"accountType": account_type}))
     context.fetch = sdk_fetch
     manager = MagicMock()
     manager.__aenter__ = AsyncMock(return_value=context)
     manager.__aexit__ = AsyncMock(return_value=False)
-    with patch("hubspot.tests.test_hubspot_integration.ExecutionContext", return_value=manager):
+    with patch("hubspot.tests.test_hubspot_integration.ExecutionContext", return_value=manager) as constructor:
         generator = live_context.__wrapped__(request_for(destructive=True, opt_in=True), credentials)
         if account_type == "DEVELOPER_TEST":
             prepared = await anext(generator)
@@ -58,6 +59,7 @@ async def test_writes_require_the_separate_sandbox_token_and_developer_test_acco
         else:
             with pytest.raises(AssertionError, match="Writes require a developer test account"):
                 await anext(generator)
+    assert constructor.call_args.kwargs["auth"]["credentials"]["access_token"] == values["HUBSPOT_SANDBOX_ACCESS_TOKEN"]
     credentials.assert_any_call("HUBSPOT_SANDBOX_ACCESS_TOKEN")
     sdk_fetch.assert_awaited_once_with("https://api.hubapi.com/account-info/v3/details")
 
