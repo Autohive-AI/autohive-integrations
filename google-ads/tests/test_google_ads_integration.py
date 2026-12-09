@@ -11,35 +11,60 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def live_ads(env_credentials, monkeypatch):
-    settings = {name: f"ADWORDS_{name}" for name in ("DEVELOPER_TOKEN", "CLIENT_ID", "CLIENT_SECRET")}
-    names = [*settings.values(), "GOOGLE_ADS_REFRESH_TOKEN"]
-    credentials = {name: env_credentials(name) for name in names}
-    missing = [name for name, value in credentials.items() if not value]
-    if missing:
-        pytest.skip(f"Missing Google Ads credentials: {', '.join(missing)}")
+    token = env_credentials("GOOGLE_ADS_ACCESS_TOKEN")
+    if not token:
+        pytest.skip("Set GOOGLE_ADS_ACCESS_TOKEN to a current platform OAuth access token")
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     module = import_module("google_ads")
-    # Unit tests may have imported the module with dummy settings.
-    for attribute, name in settings.items():
-        monkeypatch.setattr(module, attribute, credentials[name])
-
     context = ExecutionContext(
         auth={
             "auth_type": "PlatformOauth2",
-            "credentials": {"refresh_token": credentials["GOOGLE_ADS_REFRESH_TOKEN"]},
+            "credentials": {"access_token": token},
         }
     )
     return module.google_ads, context
 
 
+def discover_account_inputs(module, context):
+    """Find one enabled client account using only read-only Google Ads calls."""
+    token = context.auth["credentials"]["access_token"]
+    client = module._get_google_ads_client(token)
+    resources = client.get_service("CustomerService").list_accessible_customers().resource_names
+    for resource in sorted(resources):
+        login_id = resource.rsplit("/", 1)[-1]
+        service = module._get_google_ads_client(token, login_id).get_service("GoogleAdsService")
+        rows = service.search(
+            customer_id=login_id,
+            query="SELECT customer.id, customer.manager FROM customer WHERE customer.status = 'ENABLED' LIMIT 1",
+        )
+        for row in rows:
+            if not row.customer.manager:
+                return {"customer_id": str(row.customer.id), "login_customer_id": login_id}
+            children = service.search(
+                customer_id=login_id,
+                query="""SELECT customer_client.id FROM customer_client
+                    WHERE customer_client.manager = FALSE AND customer_client.status = 'ENABLED'
+                    ORDER BY customer_client.id LIMIT 1""",
+            )
+            for child in children:
+                return {"customer_id": str(child.customer_client.id), "login_customer_id": login_id}
+    pytest.fail(
+        "No enabled client account found. Connect an account with access to a Google Ads client, "
+        "or set GOOGLE_ADS_TEST_CUSTOMER_ID and GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID."
+    )
+
+
 @pytest.fixture
-def account_inputs(env_credentials):
+def account_inputs(env_credentials, live_ads):
     customer_id = env_credentials("GOOGLE_ADS_TEST_CUSTOMER_ID")
     manager_id = env_credentials("GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID")
-    if not customer_id or not manager_id:
-        pytest.skip("Set GOOGLE_ADS_TEST_CUSTOMER_ID and GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID")
-    return {"customer_id": customer_id, "login_customer_id": manager_id}
+    if customer_id and manager_id:
+        return {"customer_id": customer_id, "login_customer_id": manager_id}
+    if customer_id or manager_id:
+        pytest.fail("Set both GOOGLE_ADS_TEST_CUSTOMER_ID and GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID, or leave both unset")
+    _, context = live_ads
+    return discover_account_inputs(import_module("google_ads"), context)
 
 
 async def action_data(live_ads, action, inputs):

@@ -6,7 +6,7 @@ Connects Autohive to the Google Ads API to enable full campaign management, perf
 
 This integration provides comprehensive access to the Google Ads API. It allows users to create and manage campaigns, ad groups, ads, and keywords, retrieve detailed performance metrics, and use Keyword Planner to research and forecast keyword opportunities — all directly from Autohive.
 
-The integration uses the Google Ads API v18 with OAuth 2.0 authentication and implements 24 actions covering campaign management, ad group management, ad management, keyword management, performance reporting, and keyword planning.
+The integration uses the Google Ads API v24 with OAuth 2.0 authentication and implements 24 actions covering campaign management, ad group management, ad management, keyword management, performance reporting, and keyword planning.
 
 ## Setup & Authentication
 
@@ -25,7 +25,19 @@ The integration uses OAuth 2.0 with the following scope:
 4. Review and authorize the requested permissions
 5. You'll be redirected back to Autohive once authorization is complete
 
-The OAuth integration automatically handles token management and refresh, so you don't need to manually manage access tokens.
+Autohive handles the OAuth connection and token refresh, and supplies the current
+access token in `context.auth["credentials"]["access_token"]` for each execution.
+The Google Ads client uses this token directly, following the Gmail integration's
+credential pattern. Lambda requires no OAuth client ID, client secret, refresh
+token, developer token, or authentication environment variables.
+
+The Google Cloud project that owns the platform's OAuth client must have Google
+Ads API access approved for the accounts being queried. Google retired developer
+tokens on 9 September 2026; API access levels now belong to that Cloud project.
+See [Google's migration guide](https://developers.google.com/google-ads/api/docs/api-policy/developer-token).
+
+`MAXIMIZE_CLICKS` uses Google Ads' `TargetSpend` bidding strategy and supports
+an optional `cpc_bid_ceiling_micros` limit.
 
 ### Account IDs
 
@@ -353,14 +365,13 @@ Generates forecast metrics (clicks and cost) for keywords with specified budget 
 ## Requirements
 
 - `autohive-integrations-sdk` - The Autohive integrations SDK
-- `google-ads==28.4.1` - Google Ads Python client library
-- `grpcio>=1.56.2,<2.0.0dev` - gRPC runtime
-- `grpcio-status>=1.56.2,<2.0.0dev` - gRPC status extensions
-- `protobuf>=4.25.0,<7.0.0` - Protocol Buffers
+- `google-ads~=35.1.0` - Google Ads Python client library with optional developer tokens
+- `proto-plus` - Protocol Buffers message helpers
+- `tzdata` - Account time zone data
 
 ## API Information
 
-- **API Version**: Google Ads API v18
+- **API Version**: Google Ads API v24
 - **Base URL**: `https://googleads.googleapis.com`
 - **Authentication**: OAuth 2.0 (platform-managed)
 - **Documentation**: https://developers.google.com/google-ads/api/docs/start
@@ -376,9 +387,22 @@ Generates forecast metrics (clicks and cost) for keywords with specified budget 
 
 ## Testing
 
-To test the integration:
+Run `hiveup test google-ads` from the repository root for offline unit tests.
 
-1. Navigate to the integration directory: `cd google-ads`
-2. Install dependencies: `pip install -r requirements.txt`
-3. Configure OAuth credentials through the Autohive platform
-4. Run tests: `python tests/test_google_ads.py`
+For read-only live tests, prepare an environment with `google-ads/requirements.txt`
+and the root test requirements, then set `GOOGLE_ADS_ACCESS_TOKEN` to a current
+platform OAuth access token in an uncommitted local `.env`. Set
+`GOOGLE_ADS_TEST_LOGIN_CUSTOMER_ID` and `GOOGLE_ADS_TEST_CUSTOMER_ID` together to
+select a specific account. When both are unset, tests discover an enabled client
+account directly accessible to the connection or under one of its manager
+accounts. All ten live cases are read-only, including Keyword Planner forecasts;
+they do not create ads, campaigns, or budgets. An authenticated connection with
+no enabled client account fails with a setup message rather than skipping the
+account tests. Reports may legitimately contain no rows for the last seven days;
+Keyword Planner tests require usable keyword data and provider permission.
+These local test variables are not Lambda deployment settings. Tokens
+expire; obtain a fresh platform token before rerunning live tests.
+
+```bash
+python -m pytest google-ads/tests/test_google_ads_integration.py -m "integration and not destructive"
+```
