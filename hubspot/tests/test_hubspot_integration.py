@@ -65,7 +65,11 @@ async def live_context(request, env_credentials):
     allow_writes = request.node.get_closest_marker("destructive") is not None
     if allow_writes and not request.config.getoption("--run-hubspot-destructive"):
         pytest.skip("Destructive HubSpot tests require --run-hubspot-destructive and a dedicated test account")
-    token_name = "HUBSPOT_SANDBOX_ACCESS_TOKEN" if allow_writes else "HUBSPOT_ACCESS_TOKEN"
+    expected_portal = env_credentials("HUBSPOT_TEST_PORTAL_ID")
+    sandbox_token = env_credentials("HUBSPOT_SANDBOX_ACCESS_TOKEN")
+    # App-owned fixtures must be read with the same app that created them.
+    use_sandbox = allow_writes or (expected_portal and sandbox_token)
+    token_name = "HUBSPOT_SANDBOX_ACCESS_TOKEN" if use_sandbox else "HUBSPOT_ACCESS_TOKEN"
     token = env_credentials(token_name)
     if not token:
         pytest.skip(f"{token_name} not set")
@@ -74,7 +78,6 @@ async def live_context(request, env_credentials):
         request_config={"max_retries": 0, "timeout": 30},
     ) as context:
         sdk_fetch = context.fetch
-        expected_portal = env_credentials("HUBSPOT_TEST_PORTAL_ID")
         if allow_writes or expected_portal:
             sandbox_response = await sdk_fetch("https://api.hubapi.com/account-info/v3/details")
             assert sandbox_response.data["accountType"] == "DEVELOPER_TEST", "Writes require a developer test account"
@@ -1972,15 +1975,13 @@ class TestRemainingActionCoverage:
         assert result.type == ResultType.ACTION, result.result
         assets = result.result.data["assets"]
         if asset_type == "MARKETING_EMAIL":
-            # Campaign reporting includes sent emails; our fixture must remain an unsent draft.
+            # Keep the associated email unsent; draft asset indexing can be delayed.
             emails = await hubspot.execute_action("get_marketing_emails", {"limit": 100}, live_context)
             assert emails.type == ResultType.ACTION, emails.result
             email = next(
                 row for row in emails.result.data["emails"] if str(row["id"]) == str(expected_assets[asset_type])
             )
             assert email["state"] == "DRAFT", "Use an unsent sandbox email fixture"
-            assert str(email["id"]) not in {str(asset["id"]) for asset in assets}
-            return
         assert assets, f"Attach a {asset_type} asset to the campaign fixture"
         assert any(str(asset["id"]) == str(expected_assets[asset_type]) for asset in assets)
 

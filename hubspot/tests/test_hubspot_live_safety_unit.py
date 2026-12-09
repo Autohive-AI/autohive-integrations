@@ -93,3 +93,34 @@ async def test_configured_fixture_account_must_match_before_tests_can_run():
         with pytest.raises(AssertionError, match="does not match the configured fixture account"):
             await anext(generator)
     sdk_fetch.assert_awaited_once_with("https://api.hubapi.com/account-info/v3/details")
+
+
+async def test_guarded_read_tests_use_the_fixture_app_key_when_oauth_is_also_present():
+    values = {
+        "HUBSPOT_ACCESS_TOKEN": uuid4().hex,
+        "HUBSPOT_SANDBOX_ACCESS_TOKEN": uuid4().hex,
+        "HUBSPOT_TEST_PORTAL_ID": "248286972",
+    }
+    context = MagicMock()
+    context.fetch = AsyncMock(
+        return_value=FetchResponse(
+            status=200,
+            headers={},
+            data={"accountType": "DEVELOPER_TEST", "portalId": 248286972},
+        )
+    )
+    manager = MagicMock()
+    manager.__aenter__ = AsyncMock(return_value=context)
+    manager.__aexit__ = AsyncMock(return_value=False)
+    with patch("hubspot.tests.test_hubspot_integration.ExecutionContext", return_value=manager) as constructor:
+        generator = live_context.__wrapped__(request_for(), values.get)
+        prepared = await anext(generator)
+        try:
+            assert (
+                constructor.call_args.kwargs["auth"]["credentials"]["access_token"]
+                == values["HUBSPOT_SANDBOX_ACCESS_TOKEN"]
+            )
+            with pytest.raises(AssertionError, match="Read-only test blocked"):
+                await prepared.fetch("https://api.hubapi.com/crm/v3/objects/contacts", method="POST")
+        finally:
+            await generator.aclose()

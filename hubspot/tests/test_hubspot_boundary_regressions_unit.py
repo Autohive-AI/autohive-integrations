@@ -309,3 +309,24 @@ async def test_recent_deals_live_assertion_reads_the_action_list_not_provider_en
     else:
         with pytest.raises(AssertionError, match="Seed donation deals"):
             await run(ctx)
+
+
+@pytest.mark.parametrize("assets", [[{"id": "12"}], []])
+async def test_marketing_email_live_assertion_requires_the_indexed_draft_asset(ctx, assets):
+    from types import SimpleNamespace
+    from hubspot.tests import test_hubspot_integration as live_tests
+
+    values = {"HUBSPOT_TEST_CAMPAIGN_ID": "campaign", "HUBSPOT_TEST_CAMPAIGN_ASSETS": '{"MARKETING_EMAIL":"12"}'}
+    results = [
+        SimpleNamespace(type=ResultType.ACTION, result=SimpleNamespace(data={"assets": assets})),
+        SimpleNamespace(
+            type=ResultType.ACTION, result=SimpleNamespace(data={"emails": [{"id": "12", "state": "DRAFT"}]})
+        ),
+    ]
+    run = live_tests.TestRemainingActionCoverage().test_each_campaign_asset_type
+    with patch.object(hubspot, "execute_action", AsyncMock(side_effect=results)):
+        if assets:
+            await run(ctx, values.get, "MARKETING_EMAIL")
+        else:
+            with pytest.raises(AssertionError, match="Attach a MARKETING_EMAIL asset"):
+                await run(ctx, values.get, "MARKETING_EMAIL")

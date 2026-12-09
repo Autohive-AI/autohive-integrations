@@ -1736,8 +1736,8 @@ the complete run needs:
 - `HUBSPOT_TEST_CAMPAIGN_ID`: a campaign with a landing page, form and blog-post
   asset. Their asset lists must contain the configured IDs.
 - `HUBSPOT_TEST_MARKETING_EMAIL_ID`: an unsent draft associated with that campaign.
-  Campaign reporting includes sent marketing emails, so the live test verifies
-  that the draft exists in the email API and is excluded from campaign reporting.
+  The live test verifies that the draft exists in the email API and is included
+  in campaign assets after indexing has completed.
   It does not send or publish email to populate analytics.
 - `HUBSPOT_TEST_TRANSCRIPT_ID`: a stored transcript with speaker/timing/text
   utterances. Its call must be linked to the configured contact and deal and
@@ -1751,7 +1751,9 @@ refresh test. Keep populated manifests, access tokens and reports out of git.
 
 CI loads the non-secret fixture IDs from `hubspot/tests/teamcity.env`. The connected
 account must match `HUBSPOT_TEST_PORTAL_ID`; a mismatch fails before any fixture
-lookups or mutations. The complete sandbox runner resolves
+lookups or mutations. When this account ID and a sandbox key are configured,
+read-only tests also use that key so app-owned fixtures remain accessible; the
+read-only HTTP guard still blocks mutations. The complete sandbox runner resolves
 `HUBSPOT_SANDBOX_ACCESS_TOKEN=ah:secret` through encrypted AWS Parameter Store and
 uses that same dedicated key for reads and writes, including app-owned transcript
 fixtures. The key is never stored in the repository. This mode needs the companion
