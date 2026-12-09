@@ -180,9 +180,9 @@ This integration provides comprehensive actions covering complete CRUD operation
 | `create_lead` | Creates a Lead from a name, an existing contact ID and optional properties. |
 | `update_lead` | Updates the supplied properties on one Lead. |
 | `delete_lead`, `archive_lead` | Moves a Lead to HubSpot's recycling bin. |
-| `merge_leads` | Merges a secondary Lead into a primary Lead. Use the ID in the returned record for future requests. |
+| `merge_leads` | Unsupported by HubSpot. Retained for compatibility; returns a clear error without making an API request. Update or archive duplicate Leads instead. |
 | `batch_create_leads`, `batch_update_leads`, `batch_delete_leads`, `batch_archive_leads` | Creates, updates or archives up to 100 Leads. Batch create and update return HubSpot's results and any per-record errors. |
-| `remove_lead_association` | Removes a specified association type between a Lead and a linked record. Removing the last primary association deletes the Lead in HubSpot. |
+| `remove_lead_association` | Removes only the specified association type using the [association label removal API](https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide#remove-associations-with-specific-labels). Other labels remain unless the default unlabeled type is removed. Removing the last primary association deletes the Lead in HubSpot. |
 
 Live Lead cleanup tests skip by default. With a dedicated Lead-enabled test account,
 set `HUBSPOT_RUN_LEAD_TESTS=1` and run
@@ -1691,3 +1691,76 @@ fail the test and identify keys needing manual reconciliation. Credentials and
 fixture settings left blank are reported as skips, not successful acceptance.
 These tests must pass against the configured sandbox before enabling a customer
 workflow. Adding them does not itself establish live write verification.
+
+### Complete regression checks
+
+Run the offline suite with a strict **statement coverage** threshold (requires
+`pytest-cov` in the prepared test environment):
+
+```bash
+python -m pytest hubspot/tests -m unit --cov=hubspot --cov-fail-under=100 --cov-report=term-missing
+```
+
+Statement coverage measures executed source lines; it does not prove every
+combination of inputs, retries or provider responses. The boundary regressions
+also check pagination/deduplication, full write payloads, partial/unfinished
+batches, invalid filters, authorization failures and uncertain writes.
+
+The live suite uses the actual SDK transport and auth, with an HTTP spy for
+request-count assertions. Mutations require `--run-hubspot-destructive`, the
+separate `HUBSPOT_SANDBOX_ACCESS_TOKEN`, and an account whose type is
+`DEVELOPER_TEST`. Test-owned lifecycle records are archived during cleanup.
+
+A complete live run must verify all configured actions and must have no skips:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m integration \
+  --run-hubspot-destructive --require-all-hubspot-actions \
+  --hubspot-action-report=/tmp/hubspot-live-actions.json
+```
+
+This mode counts successful action results obtained through real SDK contexts.
+The retained `merge_leads` compatibility action must instead return its specific
+unsupported-operation error. An invocation that fails, a mocked context, a
+missing action or a skipped test cannot satisfy the completeness check. Normal
+pytest failures also fail the run.
+
+Prepare the root `.env` using its blank HubSpot entries. In addition to the
+existing contact/company/deal/ticket/list/owner/custom-object/catalog fixtures,
+the complete run needs:
+
+- `HUBSPOT_RUN_LEAD_TESTS=1` and a Lead-enabled developer test account.
+- A static contact list with at least two members and linked tasks.
+- `HUBSPOT_TEST_UNSET_SUBJECT_TICKET_ID`: a recent ticket with an actually unset
+  subject, not a subject cleared to an empty string.
+- `HUBSPOT_TEST_CAMPAIGN_ID`: a campaign with a landing page, form and blog-post
+  asset. Their asset lists must contain the configured IDs.
+- `HUBSPOT_TEST_MARKETING_EMAIL_ID`: an unsent draft associated with that campaign.
+  The live test verifies the draft and its campaign association in the email API.
+  Draft visibility in campaign assets differs between apps, so the action must
+  preserve the provider's actual asset list, including an empty list.
+  It does not send or publish email to populate analytics.
+- `HUBSPOT_TEST_TRANSCRIPT_ID`: a stored transcript with speaker/timing/text
+  utterances. Its call must be linked to the configured contact and deal and
+  appear among their five latest calls.
+- `HUBSPOT_TEST_CONVERSATION_TICKET_ID`: a ticket linked to a conversation that
+  contains readable message replies. A ticket with notes alone is insufficient.
+
+`get_current_user` is tested with a real owner lookup and the connection metadata
+contract supplied directly to the context; this is not an OAuth installation or
+refresh test. Keep populated manifests, access tokens and reports out of git.
+
+CI loads the non-secret fixture IDs from `hubspot/tests/teamcity.env`. The connected
+account must match `HUBSPOT_TEST_PORTAL_ID`; a mismatch fails before any fixture
+lookups or mutations. When this account ID and a sandbox key are configured,
+read-only tests also use that key so app-owned fixtures remain accessible; the
+read-only HTTP guard still blocks mutations. The complete sandbox runner resolves
+`HUBSPOT_SANDBOX_ACCESS_TOKEN=ah:secret` through encrypted AWS Parameter Store and
+uses that same dedicated key for reads and writes, including app-owned transcript
+fixtures. The key is never stored in the repository. This mode needs the companion
+TeamCity runner change; the existing runner continues to exclude write tests.
+It reports live test results separately from combined unit + live statement coverage.
+For campaign asset tests, set `HUBSPOT_TEST_CAMPAIGN_ASSETS` to a JSON object mapping
+`FORM`, `BLOG_POST`, `LANDING_PAGE` and `MARKETING_EMAIL` to their actual asset IDs.
+Unconfigured asset/conversation fixtures remain explicit skips in normal mode,
+and prevent a successful strict completeness run.

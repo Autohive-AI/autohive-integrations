@@ -5666,19 +5666,11 @@ class ArchiveLeadAction(ActionHandler):
 @hubspot.action("merge_leads")
 class MergeLeadsAction(ActionHandler):
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
-        if inputs["primary_lead_id"] == inputs["lead_id_to_merge"]:
-            return ActionError(message="Select two different leads to merge.")
-        outcome = await _lead_request(
-            context,
-            "merge leads",
-            "/merge",
-            method="POST",
-            json={"primaryObjectId": inputs["primary_lead_id"], "objectIdToMerge": inputs["lead_id_to_merge"]},
-            may_duplicate=True,
+        return ActionError(
+            message=f"HubSpot does not support merging Lead records "
+            f"({inputs['primary_lead_id']} and {inputs['lead_id_to_merge']}). "
+            "Update or archive duplicate Leads instead."
         )
-        if isinstance(outcome, ActionError):
-            return outcome
-        return ActionResult(data={"lead": outcome.data})
 
 
 @hubspot.action("batch_create_leads")
@@ -5726,14 +5718,35 @@ class BatchArchiveLeadsAction(ActionHandler):
 @hubspot.action("remove_lead_association")
 class RemoveLeadAssociationAction(ActionHandler):
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext):
-        outcome = await _lead_request(
-            context,
-            "remove lead association",
-            f"/{inputs['lead_id']}/associations/{inputs['to_object_type']}/{inputs['to_object_id']}/{inputs['association_type_id']}",
-            method="DELETE",
-        )
-        if isinstance(outcome, ActionError):
-            return outcome
+        to_type = inputs["to_object_type"]
+        budget = {"remaining": 10}
+        try:
+            labels = await _association_labels(context, "leads", to_type, budget)
+            match = next((label for label in labels if label.get("typeId") == inputs["association_type_id"]), None)
+            if match is None or match.get("category") not in ("HUBSPOT_DEFINED", "USER_DEFINED"):
+                return ActionError(
+                    message="Unknown Lead association type. Use Get Association Labels to select a type."
+                )
+            response = await fetch_with_rate_limit_retries(
+                context,
+                f"{ASSOCIATIONS_API_URL}/leads/{to_type}/batch/labels/archive",
+                retry_sleep_budget=budget,
+                method="POST",
+                json={
+                    "inputs": [
+                        {
+                            "from": {"id": inputs["lead_id"]},
+                            "to": {"id": inputs["to_object_id"]},
+                            "types": [{"associationCategory": match["category"], "associationTypeId": match["typeId"]}],
+                        }
+                    ]
+                },
+            )
+            data = await parse_response(response) or {}
+        except REQUEST_ERRORS as error:
+            return ActionError(message=f"Failed to remove lead association: {_error_text(error)}")
+        if _unfinished_batch_reason(data) or data.get("errors") or data.get("numErrors"):
+            return ActionError(message="HubSpot did not confirm association removal. Check the link before retrying.")
         return ActionResult(data={"removed": True})
 
 
