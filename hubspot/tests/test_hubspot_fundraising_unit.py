@@ -1,7 +1,6 @@
 """Record writes and property metadata needed by fundraising webhook workflows."""
 
 from unittest.mock import AsyncMock, MagicMock, create_autospec
-from uuid import uuid4
 
 import aiohttp
 
@@ -202,9 +201,8 @@ async def test_missing_metadata_is_not_invented(ctx):
 @pytest.mark.parametrize("action,extra", [("create_crm_object", {}), ("update_crm_object", {"record_id": "42"})])
 @pytest.mark.parametrize("failure", [aiohttp.ClientConnectionError, TimeoutError])
 async def test_record_writes_use_real_sdk_without_replaying_uncertain_requests(action, extra, failure):
-    test_credential = uuid4().hex
     context = ExecutionContext(
-        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": test_credential}},
+        auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": "test-only-token"}},  # nosec B105
         request_config={"max_retries": 3, "timeout": 30},
     )
     session = MagicMock()
@@ -221,4 +219,4 @@ async def test_record_writes_use_real_sdk_without_replaying_uncertain_requests(a
         assert "may have been created" in result.result.message
     session.request.assert_called_once()
     call = session.request.call_args
-    assert call.kwargs["headers"]["Authorization"] == f"Bearer {test_credential}"
+    assert call.kwargs["headers"]["Authorization"] == "Bearer test-only-token"
