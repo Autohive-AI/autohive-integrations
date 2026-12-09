@@ -1,7 +1,7 @@
 {
   "name": "HubSpot",
   "display_name": "HubSpot CRM",
-  "version": "4.5.1",
+  "version": "4.5.2",
   "description": "HubSpot CRM integration for managing contacts, companies, deals, and support tickets with advanced pipeline analytics and UTC date handling",
   "entry_point": "hubspot.py",
   "auth": {
@@ -328,8 +328,8 @@
       }
     },
     "merge_leads": {
-      "display_name": "Merge Leads",
-      "description": "Merge two HubSpot Leads and return the resulting record.",
+      "display_name": "Merge Leads (Unsupported)",
+      "description": "HubSpot does not support merging Lead records. This compatibility action returns an error without changing records. Update or archive duplicates instead.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -7429,7 +7429,7 @@
     },
     "get_current_user": {
       "display_name": "Get Connected User",
-      "description": "Resolve the user who authorized this shared HubSpot connection, not the person currently chatting. Older connections must reconnect to supply identity metadata.",
+      "description": "Resolve the user who authorized this shared HubSpot connection, not the person currently chatting. Older connections must reconnect to supply identity metadata. Uses the authorizing user metadata from the OAuth connection; a service key alone has no connected-user identity.",
       "input_schema": {
         "type": "object",
         "properties": {},
