@@ -1,4 +1,5 @@
 import asyncio
+from uuid import uuid4
 
 import aiohttp
 import pytest
@@ -15,7 +16,7 @@ pytestmark = pytest.mark.unit
 def mock_context():
     ctx = MagicMock(name="ExecutionContext")
     ctx.fetch = AsyncMock(name="fetch")
-    ctx.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": "test_token"}}  # nosec B105
+    ctx.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": uuid4().hex}}
     ctx.config = {"max_retries": 3, "timeout": 30}
     return ctx
 
@@ -86,7 +87,7 @@ class LostResponseSession:
 @pytest.fixture
 def sdk_context():
     """A real SDK ExecutionContext, so its own fetch (and its resend-on-connection-error logic) runs."""
-    ctx = ExecutionContext(auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": "test_token"}})  # nosec B105
+    ctx = ExecutionContext(auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": uuid4().hex}})
     # The SDK backs off between resends; skip the wait so a regression fails fast instead of sleeping
     with patch("autohive_integrations_sdk.integration.asyncio.sleep", new=AsyncMock()):
         yield ctx
