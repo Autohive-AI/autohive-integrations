@@ -1,8 +1,8 @@
 {
   "name": "Netlify",
   "display_name": "Netlify",
-  "version": "2.2.1",
-  "description": "Integration with Netlify for managing sites, deployments, and hosting",
+  "version": "2.2.2",
+  "description": "Publish website files and manage routine website updates. Create or delete sites, update site names and custom domains, and check deployment progress and history.",
   "entry_point": "netlify.py",
   "auth": {
     "type": "platform",

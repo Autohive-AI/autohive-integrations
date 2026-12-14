@@ -199,9 +199,9 @@ The integration uses Circle's Admin API Token for authentication. You'll need ad
 ```python
 # Create a post with rich markdown formatting
 {
-  "space_id": 12345,
-  "name": "Weekly Community Update - January 2025",
-  "body": """
+    "space_id": 12345,
+    "name": "Weekly Community Update - January 2025",
+    "body": """
 # Welcome to this week's update!
 
 Here's what's happening:
@@ -216,8 +216,8 @@ Here's what's happening:
 
 > Remember to check the #announcements channel!
   """,
-  "status": "published",
-  "is_comments_enabled": true
+    "status": "published",
+    "is_comments_enabled": true,
 }
 ```
 
@@ -225,37 +225,23 @@ Here's what's happening:
 
 ```python
 # Search for a member by email
-{
-  "email": "user@example.com"
-}
+{"email": "user@example.com"}
 
 # Then get their full profile
-{
-  "member_id": "abc123"
-}
+{"member_id": "abc123"}
 
 # Add a welcoming comment to their post
-{
-  "post_id": "xyz789",
-  "body": "Welcome to the community! Looking forward to your contributions."
-}
+{"post_id": "xyz789", "body": "Welcome to the community! Looking forward to your contributions."}
 ```
 
 **Example 3: List upcoming events in a specific space**
 
 ```python
 # Search for events space
-{
-  "query": "events",
-  "space_type": "event"
-}
+{"query": "events", "space_type": "event"}
 
 # Get upcoming events in that space
-{
-  "space_id": "67890",
-  "time_filter": "upcoming",
-  "per_page": 20
-}
+{"space_id": "67890", "time_filter": "upcoming", "per_page": 20}
 ```
 
 ## Testing

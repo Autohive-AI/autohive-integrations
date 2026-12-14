@@ -1,8 +1,8 @@
 {
   "name": "Circle",
   "display_name": "Circle",
-  "version": "2.0.1",
-  "description": "Circle community platform integration for managing posts, members, spaces, and events",
+  "version": "2.0.2",
+  "description": "Keep your community content and member access up to date. Publish and update posts, read and add comments, find members, and organise their tags and group access.",
   "entry_point": "circle.py",
   "auth": {
     "type": "custom",
