@@ -1,7 +1,7 @@
 {
     "name": "Notion",
-    "version": "2.0.2",
-    "description": "Enhanced integration with Notion API featuring database querying, block management, page property operations, and advanced search capabilities",
+    "version": "2.0.3",
+    "description": "Keep existing Notion pages and database records up to date. Find and filter records, update their details, edit individual page sections, and read or add comments.",
     "entry_point": "notion.py",
     "auth": {
         "type": "platform",
