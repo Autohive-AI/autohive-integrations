@@ -25,7 +25,6 @@ _parent = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, _parent)
 
 import canva.canva as canva_mod  # noqa: E402
-from canva.canva import CanvaConnectedAccountHandler  # noqa: E402
 
 canva_integration = canva_mod.canva
 
@@ -53,7 +52,7 @@ async def live_context():
 
 class TestConnectedAccount:
     async def test_get_account_info(self, live_context):
-        result = await CanvaConnectedAccountHandler().get_account_info(live_context)
+        result = await canva_mod.CanvaConnectedAccountHandler().get_account_info(live_context)
         assert result.username is not None
         assert result.user_id is not None
 
