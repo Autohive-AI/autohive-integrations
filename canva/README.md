@@ -393,3 +393,37 @@ https://www.canva.dev/docs/connect/
 ## Support
 
 For issues or questions about this integration, please refer to the Autohive documentation or contact support.
+
+
+## Live test coverage
+
+The live suite defines **25 cases: 17 read-only and 8 destructive** (previously 5 read-only and 3 destructive). Together they exercise all 25 actions when the fixtures in root `.env.example` are configured. Test-case count is not action count or measured line coverage: some cases exercise several actions, and missing fixtures produce explicit skips.
+
+| Area | Live behavior covered |
+| --- | --- |
+| Account and designs | Connected-account lookup, capabilities, user profile, list/sort/get designs and continuation pagination |
+| Existing resources | Read folder metadata, folder contents/pagination, asset metadata and template field definitions |
+| Existing jobs | Read upload, export, file-import, URL-import and autofill job status using optional known successful job IDs |
+| Write lifecycles | Create/get/export designs; create/read/list/update/delete folders; upload/poll/read/update/delete assets; move a newly created folder and clean it up |
+| Autofill | Text-only and text/image template copies, completion polling, generated design lookup, JPG export, signed URL download and JPEG signature verification |
+| Imports | Upload a local PDF or import a public file URL and poll for resulting designs |
+
+In a Python 3.13+ environment with this integration's requirements and repository test requirements installed, run the safe suite first:
+
+```bash
+python -m pytest canva/tests/test_canva_integration.py -m "integration and not destructive" -v
+```
+
+Set `CANVA_ACCESS_TOKEN` to a fresh OAuth access token with the configured scopes; reauthorize/refresh through the Canva OAuth connection when it expires. Optional `CANVA_TEST_FOLDER_ID`, `CANVA_TEST_ASSET_ID` and `CANVA_TEST_BRAND_TEMPLATE_ID` must identify resources accessible to that account. Folder/design pagination tests need enough items for a continuation page. The five optional `CANVA_TEST_*_JOB_ID` variables should identify recent, successful jobs; expired jobs are errors, not silently skipped.
+
+**The following command creates, updates and deletes real data. Run deliberately against a dedicated Canva test account:**
+
+```bash
+python -m pytest canva/tests/test_canva_integration.py -m "integration and destructive" -v
+```
+
+For autofill, configure the prepared brand template ID and exact `CANVA_TEST_TEXT_FIELD`; the image variant also needs `CANVA_TEST_IMAGE_FIELD` and an accessible image `CANVA_TEST_ASSET_ID`. Wrong field names/types fail instead of silently testing an unchanged template. File import requires `CANVA_TEST_IMPORT_FILE` (a small, non-sensitive local PDF); URL import requires `CANVA_TEST_IMPORT_URL` (a public supported file).
+
+Polling is bounded and job failures/timeouts fail the tests. Created folders/assets are cleaned up where IDs are available. **Generated, imported and autofilled designs remain for manual cleanup**, since this integration exposes no design-delete action. Remove designs with the integration-test titles after inspecting them. The JPEG test verifies the file format, not the rendered field text or image placement; visually inspect the generated JPEG to verify template layout/content.
+
+Locally, the 17 read-only cases were discovered and skipped for missing credentials, with all 8 destructive cases deselected. Destructive cases were collected without execution. The existing TeamCity 5/5 result predates these added tests; it is not evidence that the expanded suite has run successfully. Check pass/skip counts and coverage in the next configured live run.
