@@ -23,8 +23,9 @@ async def test_dataset_preserves_field_names_and_types(mock_context):
     )
 
 
-async def test_empty_dataset(mock_context):
-    mock_context.fetch.return_value = response({"dataset": {}})
+@pytest.mark.parametrize("body", [{"dataset": {}}, {}])
+async def test_empty_dataset(mock_context, body):
+    mock_context.fetch.return_value = response(body)
     result = await canva.execute_action("get_brand_template_dataset", {"brand_template_id": "template1"}, mock_context)
     assert result.type == ResultType.ACTION
     assert result.result.data == {"dataset": {}}

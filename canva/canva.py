@@ -642,7 +642,7 @@ class GetBrandTemplateDataset(ActionHandler):
                 message=f"Canva template lookup failed (HTTP {exc.status}). "
                 "Check template access and reauthorize for brandtemplate:content:read."
             )
-        return ActionResult(data={"dataset": response.data["dataset"]}, cost_usd=0.0)
+        return ActionResult(data={"dataset": response.data.get("dataset", {})}, cost_usd=0.0)
 
 
 @canva.action("autofill_brand_template")
