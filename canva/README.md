@@ -14,6 +14,7 @@ This integration provides actions for Canva's Connect API, enabling workflows to
 
 This integration uses OAuth 2.0 with PKCE (Proof Key for Code Exchange) for secure authentication. The following scopes are requested:
 
+- `profile:read` - Read the user profile for Get User Profile and the connected-account display
 - `asset:read` - View asset metadata
 - `asset:write` - Upload, update, and delete assets
 - `design:content:read` - View design contents
@@ -56,6 +57,10 @@ Mocked tests cover field validation, request/response contracts, job failures an
 ## Actions
 
 ### User
+
+#### Get User Profile
+
+`get_user_profile` accepts no inputs and returns `profile`, including `display_name` when available. It uses the same profile endpoint as the connected-account display.
 
 #### Get User Capabilities
 Get the capabilities available to the authenticated user based on their Canva plan (Free, Pro, Enterprise). Use this to check whether a user has access to premium features (e.g. `export:pro_quality`) before attempting operations that require them.
@@ -372,7 +377,7 @@ The Canva Connect API implements rate limiting. This integration handles rate li
 
 ## Version History
 
-- **2.1.0** - Add brand template dataset lookup, text/image autofill and job status actions; request template-content read permission.
+- **3.0.0** - Add brand template dataset lookup, text/image autofill, job status and user-profile actions; request template-content read permission (existing connections must reauthorize). Upgrade to SDK `~=2.1.0` and add the package initializer.
 
 - **2.0.0** - Upgraded to Autohive Integrations SDK 2.0.0
   - `context.fetch()` now returns a `FetchResponse`; all response access uses `.data`

@@ -1,7 +1,7 @@
 {
     "name": "canva",
     "display_name": "Canva",
-    "version": "2.1.0",
+    "version": "3.0.0",
     "description": "Canva integration for managing assets, designs, and folders",
     "entry_point": "canva.py",
     "supports_connected_account": true,
@@ -22,6 +22,16 @@
         ]
     },
     "actions": {
+        "get_user_profile": {
+            "display_name": "Get User Profile",
+            "description": "Get the authenticated Canva user's profile, including their display name. Uses profile:read, also required for the connected-account display.",
+            "input_schema": {"type": "object", "properties": {}, "required": []},
+            "output_schema": {
+                "type": "object",
+                "properties": {"profile": {"type": "object", "description": "Canva user profile, including display_name when available."}},
+                "required": ["profile"]
+            }
+        },
         "get_user_capabilities": {
             "display_name": "Get User Capabilities",
             "description": "Get the capabilities available to the authenticated user based on their Canva plan (Free, Pro, Enterprise). Use this to check if a user has access to premium features before attempting operations that require specific capabilities.",

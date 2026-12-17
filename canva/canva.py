@@ -676,3 +676,13 @@ class GetDesignAutofillStatus(ActionHandler):
                 message=f"Canva autofill status lookup failed (HTTP {exc.status}). Check the job ID and connection."
             )
         return autofill_result(response.data["job"])
+
+
+@canva.action("get_user_profile")
+class GetUserProfile(ActionHandler):
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(f"{service_endpoint}/v1/users/me/profile", method="GET")
+        except HTTPError as exc:
+            return ActionError(message=f"Canva profile lookup failed (HTTP {exc.status}). Check the connection.")
+        return ActionResult(data={"profile": response.data["profile"]}, cost_usd=0.0)

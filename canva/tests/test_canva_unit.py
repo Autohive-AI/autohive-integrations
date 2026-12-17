@@ -17,8 +17,8 @@ from autohive_integrations_sdk import FetchResponse, ResultType
 _parent = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, _parent)
 
-import canva as canva_mod  # noqa: E402
-from canva import CanvaConnectedAccountHandler  # noqa: E402
+import canva.canva as canva_mod  # noqa: E402
+from canva.canva import CanvaConnectedAccountHandler  # noqa: E402
 
 canva_integration = canva_mod.canva
 

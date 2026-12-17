@@ -3,7 +3,7 @@
 import pytest
 from autohive_integrations_sdk import FetchResponse, HTTPError, ResultType
 
-from canva import canva
+from canva.canva import canva
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
@@ -142,3 +142,21 @@ async def test_create_can_return_terminal_job(mock_context, status):
         assert mock_context.fetch.call_args.kwargs["json"]["data"]["Name"]["text"] == ""
     else:
         assert result.type == ResultType.ACTION_ERROR
+
+
+@pytest.mark.parametrize("profile", [{"display_name": "Example User"}, {}])
+async def test_get_user_profile(mock_context, profile):
+    mock_context.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": "test-token"}}  # nosec B105
+    mock_context.fetch.return_value = response({"profile": profile})
+    result = await canva.execute_action("get_user_profile", {}, mock_context)
+    assert result.type == ResultType.ACTION
+    assert result.result.data == {"profile": profile}
+    mock_context.fetch.assert_awaited_once_with("https://api.canva.com/rest/v1/users/me/profile", method="GET")
+
+
+async def test_get_user_profile_http_error(mock_context):
+    mock_context.fetch.side_effect = HTTPError(401, "private diagnostic")
+    result = await canva.execute_action("get_user_profile", {}, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "401" in result.result.message
+    assert "private diagnostic" not in result.result.message

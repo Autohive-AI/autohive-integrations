@@ -17,16 +17,15 @@ Never runs in CI — the default pytest marker filter (-m unit) excludes these.
 import os
 import sys
 
-import aiohttp
 import pytest
-from unittest.mock import MagicMock, AsyncMock
-from autohive_integrations_sdk import FetchResponse, ResultType
+import pytest_asyncio
+from autohive_integrations_sdk import ExecutionContext, ResultType
 
 _parent = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, _parent)
 
-import canva as canva_mod  # noqa: E402
-from canva import CanvaConnectedAccountHandler  # noqa: E402
+import canva.canva as canva_mod  # noqa: E402
+from canva.canva import CanvaConnectedAccountHandler  # noqa: E402
 
 canva_integration = canva_mod.canva
 
@@ -38,34 +37,13 @@ ACCESS_TOKEN = os.environ.get("CANVA_ACCESS_TOKEN", "")
 PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
 
 
-@pytest.fixture
-def live_context():
+@pytest_asyncio.fixture
+async def live_context():
     if not ACCESS_TOKEN:
         pytest.skip("CANVA_ACCESS_TOKEN not set — skipping integration tests")
-
-    async def real_fetch(url, *, method="GET", params=None, data=None, headers=None, json=None, **kwargs):
-        request_headers = {"Authorization": f"Bearer {ACCESS_TOKEN}", **(headers or {})}
-        async with aiohttp.ClientSession() as session:
-            async with session.request(
-                method,
-                url,
-                params=params,
-                json=json,
-                data=data,
-                headers=request_headers,
-            ) as resp:
-                try:
-                    resp_data = await resp.json(content_type=None)
-                except Exception:
-                    resp_data = await resp.text()
-                if resp.status >= 400:
-                    raise Exception(f"Canva API error {resp.status}: {resp_data}")
-                return FetchResponse(status=resp.status, headers=dict(resp.headers), data=resp_data)
-
-    ctx = MagicMock(name="ExecutionContext")
-    ctx.fetch = AsyncMock(side_effect=real_fetch)
-    ctx.auth = {"credentials": {"access_token": ACCESS_TOKEN}}
-    return ctx
+    auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": ACCESS_TOKEN}}
+    async with ExecutionContext(auth=auth) as context:
+        yield context
 
 
 # =============================================================================
