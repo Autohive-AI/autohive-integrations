@@ -1,0 +1,245 @@
+{
+  "name": "Math Solver",
+  "display_name": "Advanced Mathematical Operations",
+  "version": "1.0.0",
+  "entry_point": "math_solver.py",
+  "description": "Comprehensive mathematical solver using SymPy for algebra, calculus, geometry, statistics, and more",
+  "actions": {
+    "algebra": {
+      "display_name": "Algebraic Operations",
+      "description": "Solve algebraic equations, simplify expressions, factor polynomials, and perform algebraic manipulations",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "Mathematical expression or equation to solve (e.g., 'x**2 + 2*x + 1', 'solve(x**2 - 4, x)')"
+          },
+          "operation": {
+            "type": "string",
+            "enum": ["solve", "simplify", "expand", "factor", "substitute"],
+            "description": "Type of algebraic operation to perform"
+          },
+          "variables": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Variables to solve for or manipulate (optional)"
+          }
+        },
+        "required": ["expression", "operation"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The result of the algebraic operation"},
+          "latex": {"type": "string", "description": "LaTeX representation of the result"},
+          "steps": {"type": "string", "description": "Step-by-step solution process"}
+        },
+        "required": ["result"]
+      }
+    },
+    "calculus": {
+      "display_name": "Calculus Operations",
+      "description": "Compute derivatives, integrals, limits, series expansions, and solve differential equations",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string",
+            "description": "Mathematical expression for calculus operation (e.g., 'x**2 + sin(x)', 'diff(x**2, x)')"
+          },
+          "operation": {
+            "type": "string",
+            "enum": ["derivative", "integral", "limit", "series", "differential_equation"],
+            "description": "Type of calculus operation to perform"
+          },
+          "variable": {
+            "type": "string",
+            "description": "Variable with respect to which to perform the operation (default: x)"
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Additional parameters (e.g., limits for integration, point for limit, order for series)"
+          }
+        },
+        "required": ["expression", "operation"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The result of the calculus operation"},
+          "latex": {"type": "string", "description": "LaTeX representation of the result"},
+          "steps": {"type": "string", "description": "Step-by-step solution process"}
+        },
+        "required": ["result"]
+      }
+    },
+    "linear_algebra": {
+      "display_name": "Linear Algebra Operations",
+      "description": "Matrix operations, determinants, eigenvalues, linear system solving",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "matrix_data": {
+            "type": "string",
+            "description": "Matrix data as string (e.g., '[[1,2],[3,4]]' or 'Matrix([[1,2],[3,4]])')"
+          },
+          "operation": {
+            "type": "string",
+            "enum": ["determinant", "inverse", "eigenvalues", "eigenvectors", "solve_system", "multiply", "transpose"],
+            "description": "Linear algebra operation to perform"
+          },
+          "second_matrix": {
+            "type": "string",
+            "description": "Second matrix for operations like multiplication (optional)"
+          }
+        },
+        "required": ["matrix_data", "operation"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The result of the linear algebra operation"},
+          "latex": {"type": "string", "description": "LaTeX representation of the result"},
+          "steps": {"type": "string", "description": "Step-by-step solution process"}
+        },
+        "required": ["result"]
+      }
+    },
+    "geometry": {
+      "display_name": "Geometry Operations",
+      "description": "2D and 3D geometric calculations, shapes, areas, volumes, distances",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "problem_type": {
+            "type": "string",
+            "enum": ["area", "perimeter", "volume", "distance", "angle", "intersection", "tangent"],
+            "description": "Type of geometric problem"
+          },
+          "shape": {
+            "type": "string",
+            "enum": ["circle", "triangle", "rectangle", "polygon", "sphere", "cylinder", "cone", "line", "point"],
+            "description": "Geometric shape or object"
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Shape parameters (e.g., radius, sides, coordinates)"
+          }
+        },
+        "required": ["problem_type", "shape", "parameters"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The geometric calculation result"},
+          "latex": {"type": "string", "description": "LaTeX representation of the result"},
+          "diagram": {"type": "string", "description": "ASCII or description of geometric diagram"},
+          "steps": {"type": "string", "description": "Step-by-step solution process"}
+        },
+        "required": ["result"]
+      }
+    },
+    "statistics": {
+      "display_name": "Statistics Operations",
+      "description": "Statistical calculations including mean, median, variance, standard deviation, and correlation",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": ["mean", "median", "variance", "std_dev", "correlation"],
+            "description": "Statistical operation to perform"
+          },
+          "data": {
+            "type": "string",
+            "description": "Data as JSON string (list of values)"
+          }
+        },
+        "required": ["operation", "data"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The statistical calculation result"},
+          "explanation": {"type": "string", "description": "Interpretation of the statistical result"},
+          "steps": {"type": "string", "description": "Step-by-step solution process"}
+        },
+        "required": ["result"]
+      }
+    },
+    "probability": {
+      "display_name": "Probability Operations",
+      "description": "Probability calculations, distributions (normal, binomial, poisson), and expected values",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": ["simple", "distribution", "expected_value"],
+            "description": "Probability operation to perform"
+          },
+          "data": {
+            "type": "string",
+            "description": "Distribution parameters or probability data as JSON string"
+          },
+          "distribution_type": {
+            "type": "string",
+            "enum": ["normal", "binomial", "poisson", "exponential", "uniform"],
+            "description": "Probability distribution type (required for distribution operation)"
+          }
+        },
+        "required": ["operation", "data"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The probability calculation result"},
+          "explanation": {"type": "string", "description": "Interpretation of the probability result"},
+          "steps": {"type": "string", "description": "Step-by-step solution process"}
+        },
+        "required": ["result"]
+      }
+    },
+    "sympy": {
+      "display_name": "SymPy Code Execution",
+      "description": "Execute custom SymPy code for advanced mathematical problems and multi-step solutions",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "python_code": {
+            "type": "string",
+            "description": "Python code using SymPy for mathematical computations. All major SymPy modules are pre-imported."
+          },
+          "problem_description": {
+            "type": "string",
+            "description": "Description of the mathematical problem being solved"
+          }
+        },
+        "required": ["python_code"]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "result": {"type": "string", "description": "The execution output and results"},
+          "steps": {"type": "string", "description": "Description of the execution process"},
+          "error": {"type": "string", "description": "Error message if execution failed", "nullable": true},
+          "files": {
+            "type": "array",
+            "description": "Generated files (plots, data, etc.)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string"},
+                "content": {"type": "string"},
+                "contentType": {"type": "string"}
+              },
+              "required": ["name", "content", "contentType"]
+            }
+          }
+        },
+        "required": ["result"]
+      }
+    }
+  }
+}

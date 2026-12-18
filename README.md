@@ -205,6 +205,10 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 [google-sheets](google-sheets): Connects to Google Sheets and Drive APIs to list accessible spreadsheets, read and write A1 ranges, append rows, apply formatting, freeze panes, run batch updates, and duplicate spreadsheets. Uses Google OAuth2 platform authentication with appropriate scopes for Sheets and Drive.
 
+### Math Solver
+
+[math_solver](math_solver): Symbolic algebra, calculus, matrix operations, geometry, statistics, and probability using SymPy. No authentication required. The migrated 1.0.0 version retains unsafe Python execution; see the integration README and companion security fix before use with untrusted input.
+
 ### Microsoft Dynamics 365 Business Central
 
 [microsoft-business-central](microsoft-business-central): Business Central Online inventory, purchasing, billing and finance integration. Includes 36 actions for purchase order creation and removal, inventory movements, recorded-cost reorder estimates, baseline stock forecasts, client invoices and credits, receivables/payables aging, posted ledger entries, dimensions, trial balance and income statement. Uses platform OAuth with a dedicated Business Central provider.
