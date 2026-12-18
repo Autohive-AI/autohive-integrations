@@ -2119,3 +2119,63 @@ class TestBatchLeadLifecycle:
             if lead_id:
                 await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}", method="DELETE")
             await context.fetch(f"{OBJECTS_API_URL}/contacts/{contact_id}", method="DELETE")
+
+
+@pytest.mark.destructive
+async def test_call_fields_create_update_round_trip(live_context, env_credentials):
+    """Verify persisted call fields on a disposable record, including PATCH omission semantics."""
+    call_type = env_credentials("HUBSPOT_TEST_CALL_TYPE")
+    updated_type = env_credentials("HUBSPOT_TEST_UPDATED_CALL_TYPE")
+    if not call_type or not updated_type:
+        pytest.skip("Configure HUBSPOT_TEST_CALL_TYPE and HUBSPOT_TEST_UPDATED_CALL_TYPE in the sandbox")
+    call_id = None
+    url = f"{OBJECTS_API_URL}/calls"
+    fields = (
+        "hs_call_title,hs_timestamp,hs_call_body,hs_call_duration,"
+        "hs_call_direction,hs_call_disposition,hs_activity_type"
+    )
+    try:
+        created = await hubspot.execute_action(
+            "create_call",
+            {
+                "title": "Autohive disposable call fields regression",
+                "body": "Initial notes",
+                "duration_ms": 12000,
+                "direction": "OUTBOUND",
+                "outcome": "f240bbac-87c9-4f6e-bf70-924b57d47db7",
+                "call_type": call_type,
+            },
+            live_context,
+        )
+        assert created.type == ResultType.ACTION, created.result
+        call_id = created.result.data["call"]["id"]
+        before = (await live_context.fetch(f"{url}/{call_id}", params={"properties": fields})).data["properties"]
+        assert before["hs_call_direction"] == "OUTBOUND"
+        assert before["hs_call_disposition"] == "f240bbac-87c9-4f6e-bf70-924b57d47db7"
+        assert before["hs_activity_type"] == call_type
+        updated = await hubspot.execute_action(
+            "update_call",
+            {
+                "call_id": call_id,
+                "body": "",
+                "duration_ms": 0,
+                "direction": "INBOUND",
+                "outcome": "73a0d17f-1163-4015-bdd5-ec830791da20",
+                "call_type": updated_type,
+            },
+            live_context,
+        )
+        assert updated.type == ResultType.ACTION, updated.result
+        after = (await live_context.fetch(f"{url}/{call_id}", params={"properties": fields})).data["properties"]
+        assert after["hs_call_direction"] == "INBOUND"
+        assert after["hs_call_disposition"] == "73a0d17f-1163-4015-bdd5-ec830791da20"
+        assert after["hs_activity_type"] == updated_type
+        assert after["hs_call_body"] in ("", None)
+        assert after["hs_call_duration"] == "0"
+        assert after["hs_call_title"] == before["hs_call_title"]
+        assert after["hs_timestamp"] == before["hs_timestamp"]
+    finally:
+        if call_id:
+            await live_context.fetch(f"{url}/{call_id}", method="DELETE")
+            archived = await live_context.fetch(f"{url}/{call_id}", params={"archived": "true"})
+            assert archived.data["archived"] is True

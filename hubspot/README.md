@@ -1536,9 +1536,11 @@ rather than empty search responses. Keep fixture IDs in the ignored local `.env`
 or your CI environment, and keep tokens out of source control. Optional fixture
 settings left blank are reported as skipped, not passed.
 
-### Log calls and update meetings
+### Log and update calls and meetings
 
-- **Create Call** logs a CRM call activity. Supply a title and optionally the call timestamp, notes, duration in milliseconds, owner ID, or contact ID. It returns the created call record and does not place a phone call.
+- **Create Call** (`create_call`) logs a CRM call activity. Supply a title and optionally the call timestamp, notes, duration in milliseconds, owner ID, contact ID, `direction` (`INBOUND` or `OUTBOUND`), `outcome`, or `call_type`. It returns the created call record and does not place a phone call.
+- **Update Call** (`update_call`) updates a logged call by `call_id` with any of those fields except `contact_id`. Supply at least one field. Omitted fields remain unchanged; an empty `body` clears notes and `duration_ms: 0` sets zero duration. It returns the updated call record.
+- `outcome` is the internal `hs_call_disposition` ID, and `call_type` is the account’s internal `hs_activity_type` option value. Supply internal values rather than display labels; this integration does not automatically look them up. These writes use the existing `crm.objects.contacts.write` scope, with no OAuth scope changes.
 - **Update Meeting** takes the HubSpot CRM meeting ID and at least one field to change: title, description, internal notes, location, start time, end time, or outcome. Unspecified fields are preserved. The action updates the CRM activity and returns the updated meeting record. It does not send a calendar invite.
 
 ## Fundraising records and webhook reconciliation
@@ -1770,3 +1772,27 @@ For campaign asset tests, set `HUBSPOT_TEST_CAMPAIGN_ASSETS` to a JSON object ma
 `FORM`, `BLOG_POST`, `LANDING_PAGE` and `MARKETING_EMAIL` to their actual asset IDs.
 Unconfigured asset/conversation fixtures remain explicit skips in normal mode,
 and prevent a successful strict completeness run.
+
+### Call field sandbox regression
+
+Enable call and meeting type tracking in the dedicated test account and configure
+two call types. Set `HUBSPOT_TEST_CALL_TYPE` and
+`HUBSPOT_TEST_UPDATED_CALL_TYPE` to their internal values in the uncommitted `.env`.
+Use `HUBSPOT_SANDBOX_ACCESS_TOKEN` and set `HUBSPOT_TEST_PORTAL_ID` to the
+expected developer test account. The read-only live suite can be run with:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m "integration and not destructive"
+```
+
+The call regression creates, updates, and archives real data. Run it deliberately
+against the dedicated test account:
+
+```bash
+python -m pytest hubspot/tests/test_hubspot_integration.py -m "integration and destructive" \
+  -k call_fields_create_update_round_trip --run-hubspot-destructive
+```
+
+This creates and updates one disposable call, reads the stored properties after
+each write, and archives the call during cleanup. It checks direction, outcome,
+call type, empty notes, zero duration, and preservation of omitted fields.
