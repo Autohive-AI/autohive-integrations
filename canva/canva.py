@@ -1,5 +1,6 @@
 from autohive_integrations_sdk import (
     Integration,
+    HTTPError,
     ExecutionContext,
     ActionHandler,
     ActionResult,
@@ -9,9 +10,11 @@ from autohive_integrations_sdk import (
 )
 from typing import Dict, Any
 import base64
+from pathlib import Path
+from urllib.parse import quote
 
 # Create the integration using the config.json
-canva = Integration.load()
+canva = Integration.load(Path(__file__).with_name("config.json"))
 service_endpoint = "https://api.canva.com/rest"
 
 # ---- Connected Account Handler ----
@@ -611,3 +614,75 @@ class MoveItemToFolder(ActionHandler):
             return ActionResult(data={}, cost_usd=0.0)
         except Exception as e:
             return ActionError(message=str(e))
+
+
+# Brand template autofill (creates a copy; never edits the source template).
+
+
+def autofill_result(job: Dict[str, Any]) -> ActionResult | ActionError:
+    if job["status"] == "failed":
+        code = job.get("error", {}).get("code", "autofill_error")
+        return ActionError(
+            message=f"Canva template fill failed ({code}). Check the template fields and account access."
+        )
+    result = {"job_id": job["id"], "status": job["status"]}
+    if job["status"] == "success":
+        result["design"] = job["result"]["design"]
+    return ActionResult(data=result, cost_usd=0.0)
+
+
+@canva.action("get_brand_template_dataset")
+class GetBrandTemplateDataset(ActionHandler):
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        template_id = quote(inputs["brand_template_id"], safe="")
+        try:
+            response = await context.fetch(f"{service_endpoint}/v1/brand-templates/{template_id}/dataset", method="GET")
+        except HTTPError as exc:
+            return ActionError(
+                message=f"Canva template lookup failed (HTTP {exc.status}). "
+                "Check template access and reauthorize for brandtemplate:content:read."
+            )
+        return ActionResult(data={"dataset": response.data.get("dataset", {})}, cost_usd=0.0)
+
+
+@canva.action("autofill_brand_template")
+class AutofillBrandTemplate(ActionHandler):
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        payload = {
+            "brand_template_id": inputs["brand_template_id"],
+            "data": inputs["data"],
+        }
+        title = inputs.get("title")
+        if title is not None:
+            payload["title"] = title
+        try:
+            response = await context.fetch(f"{service_endpoint}/v1/autofills", method="POST", json=payload)
+        except HTTPError as exc:
+            return ActionError(
+                message=f"Canva template fill request failed (HTTP {exc.status}). "
+                "Check the template fields, OAuth permissions and Canva plan."
+            )
+        return autofill_result(response.data["job"])
+
+
+@canva.action("get_design_autofill_status")
+class GetDesignAutofillStatus(ActionHandler):
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        job_id = quote(inputs["job_id"], safe="")
+        try:
+            response = await context.fetch(f"{service_endpoint}/v1/autofills/{job_id}", method="GET")
+        except HTTPError as exc:
+            return ActionError(
+                message=f"Canva autofill status lookup failed (HTTP {exc.status}). Check the job ID and connection."
+            )
+        return autofill_result(response.data["job"])
+
+
+@canva.action("get_user_profile")
+class GetUserProfile(ActionHandler):
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        try:
+            response = await context.fetch(f"{service_endpoint}/v1/users/me/profile", method="GET")
+        except HTTPError as exc:
+            return ActionError(message=f"Canva profile lookup failed (HTTP {exc.status}). Check the connection.")
+        return ActionResult(data={"profile": response.data["profile"]}, cost_usd=0.0)

@@ -4,26 +4,63 @@ Comprehensive Canva integration for managing assets, designs, and folders throug
 
 ## Overview
 
-This integration provides full access to Canva's Connect API, enabling workflows to:
+This integration provides actions for Canva's Connect API, enabling workflows to:
 - Manage and organize assets (images, videos, audio)
 - Create and export designs in various formats
+- Populate prepared brand templates with text and images, then export as JPEG
 - Organize content using folders
 
 ## Authentication
 
 This integration uses OAuth 2.0 with PKCE (Proof Key for Code Exchange) for secure authentication. The following scopes are requested:
 
+- `profile:read` - Read the user profile for Get User Profile and the connected-account display
 - `asset:read` - View asset metadata
 - `asset:write` - Upload, update, and delete assets
 - `design:content:read` - View design contents
-- `design:content:write` - Create designs
+- `design:content:write` - Create designs and autofill brand templates
+- `brandtemplate:content:read` - Read template data fields for autofill
 - `design:meta:read` - View design metadata
 - `folder:read` - View folder metadata and contents
 - `folder:write` - Create, update, and delete folders
 
+## Populate a template and export JPEG
+
+Template filling uses the Canva API and does not require a browser login or Cloudflare challenge. It fills explicitly prepared fields; it is not a general-purpose editor for arbitrary design text.
+
+1. Use a Canva plan with Autofill and brand template access (currently Pro, Teams or Enterprise, including eligible Education/Nonprofits accounts). In Canva, prepare the design's text/image data fields using Bulk Create / Labels and publish it as a brand template. Copy its brand template ID, not an ordinary design ID.
+2. Enable `brandtemplate:content:read` on the Canva OAuth application in addition to the existing design scopes. Existing Autohive connections must be reauthorized to grant the new scope. Deployment alone does not extend an existing token's permissions.
+3. Call `get_brand_template_dataset` with `brand_template_id`. It returns `dataset`, mapping exact field names to definitions. An empty dataset means the template has no prepared fields. Canva silently ignores unknown names, so always inspect the dataset before filling.
+4. Call `autofill_brand_template` with that ID and a `data` object, for example:
+
+   ```json
+   {
+     "brand_template_id": "YOUR_BRAND_TEMPLATE_ID",
+     "title": "Candidate summary",
+     "data": {
+       "Candidate name": {"type": "text", "text": "Example candidate"},
+       "Portrait": {"type": "image", "asset_id": "YOUR_CANVA_ASSET_ID"}
+     }
+   }
+   ```
+
+   `title` is optional (1–255 characters). This action supports text and image fields. Upload images using `upload_asset`, then poll `get_asset_upload_status` for the Canva asset ID. URLs are not asset IDs. Omitted template fields retain their existing content. The source template is preserved; a new design is created.
+5. Pass the returned `job_id` to `get_design_autofill_status`. Each call checks once: poll later while `status` is `in_progress`; on `success`, the result includes `design.id`. Failed jobs return an action error. A create response may already contain a completed design.
+6. Call `export_design` with `design_id` and `format: "jpg"`, then poll `get_export_status` using its returned `job_id` as `export_id`. Download the resulting URL to save the JPEG.
+
+Recruit Wizard values can be mapped directly into the text fields in step 4. Respect Canva's per-user endpoint limits: 100 dataset reads, 60 autofill submissions and 120 autofill status reads per minute. Do not poll in a tight loop. Permission/plan errors require checking the account, template access and OAuth grant; reconnecting alone cannot add fields to an unprepared template.
+
+Official references: [Autofill guide](https://www.canva.dev/docs/connect/autofill-guide/), [template dataset](https://www.canva.dev/docs/connect/api-reference/brand-templates/get-brand-template-dataset/), [create autofill job](https://www.canva.dev/docs/connect/api-reference/autofills/create-design-autofill-job/), [job status](https://www.canva.dev/docs/connect/api-reference/autofills/get-design-autofill-job/).
+
+Mocked tests cover field validation, request/response contracts, job failures and the JPEG export handoff. Live autofill was not run: it requires a separately authorized Canva account with a prepared brand template and creates a design. To verify after deployment, follow the workflow above with a dedicated test template and confirm the downloaded image contains the supplied values.
+
 ## Actions
 
 ### User
+
+#### Get User Profile
+
+`get_user_profile` accepts no inputs and returns `profile`, including `display_name` when available. It uses the same profile endpoint as the connected-account display.
 
 #### Get User Capabilities
 Get the capabilities available to the authenticated user based on their Canva plan (Free, Pro, Enterprise). Use this to check whether a user has access to premium features (e.g. `export:pro_quality`) before attempting operations that require them.
@@ -340,6 +377,8 @@ The Canva Connect API implements rate limiting. This integration handles rate li
 
 ## Version History
 
+- **3.0.0** - Add brand template dataset lookup, text/image autofill, job status and user-profile actions; request template-content read permission (existing connections must reauthorize). Upgrade to SDK `~=2.1.0` and add the package initializer.
+
 - **2.0.0** - Upgraded to Autohive Integrations SDK 2.0.0
   - `context.fetch()` now returns a `FetchResponse`; all response access uses `.data`
   - Failures raise `ActionError` instead of returning `result`/`error` fields in the output
@@ -354,3 +393,37 @@ https://www.canva.dev/docs/connect/
 ## Support
 
 For issues or questions about this integration, please refer to the Autohive documentation or contact support.
+
+
+## Live test coverage
+
+The live suite defines **25 cases: 17 read-only and 8 destructive** (previously 5 read-only and 3 destructive). Together they exercise all 25 actions when the fixtures in root `.env.example` are configured. Test-case count is not action count or measured line coverage: some cases exercise several actions, and missing fixtures produce explicit skips.
+
+| Area | Live behavior covered |
+| --- | --- |
+| Account and designs | Connected-account lookup, capabilities, user profile, list/sort/get designs and continuation pagination |
+| Existing resources | Read folder metadata, folder contents/pagination, asset metadata and template field definitions |
+| Existing jobs | Read upload, export, file-import, URL-import and autofill job status using optional known successful job IDs |
+| Write lifecycles | Create/get/export designs; create/read/list/update/delete folders; upload/poll/read/update/delete assets; move a newly created folder and clean it up |
+| Autofill | Text-only and text/image template copies, completion polling, generated design lookup, JPG export, signed URL download and JPEG signature verification |
+| Imports | Upload a local PDF or import a public file URL and poll for resulting designs |
+
+In a Python 3.13+ environment with this integration's requirements and repository test requirements installed, run the safe suite first:
+
+```bash
+python -m pytest canva/tests/test_canva_integration.py -m "integration and not destructive" -v
+```
+
+Set `CANVA_ACCESS_TOKEN` to a fresh OAuth access token with the configured scopes; reauthorize/refresh through the Canva OAuth connection when it expires. The test file defaults to the verified test-account root folder and Auckland skyline image ID; `CANVA_TEST_FOLDER_ID` and `CANVA_TEST_ASSET_ID` override these for other accounts. `CANVA_TEST_BRAND_TEMPLATE_ID` must identify a prepared template accessible to the account. Folder/design pagination tests need enough items for a continuation page. The five optional `CANVA_TEST_*_JOB_ID` variables should identify recent, successful jobs; expired jobs are errors, not silently skipped.
+
+**The following command creates, updates and deletes real data. Run deliberately against a dedicated Canva test account:**
+
+```bash
+python -m pytest canva/tests/test_canva_integration.py -m "integration and destructive" -v
+```
+
+For autofill, configure the prepared brand template ID and exact `CANVA_TEST_TEXT_FIELD`; the image variant also needs `CANVA_TEST_IMAGE_FIELD` and an accessible image `CANVA_TEST_ASSET_ID`. Wrong field names/types fail instead of silently testing an unchanged template. File import requires `CANVA_TEST_IMPORT_FILE` (a small, non-sensitive local PDF); URL import requires `CANVA_TEST_IMPORT_URL` (a public supported file).
+
+Polling is bounded and job failures/timeouts fail the tests. Created folders/assets are cleaned up where IDs are available. **Generated, imported and autofilled designs remain for manual cleanup**, since this integration exposes no design-delete action. Remove designs with the integration-test titles after inspecting them. The JPEG test verifies the file format, not the rendered field text or image placement; visually inspect the generated JPEG to verify template layout/content.
+
+The read-only suite was exercised using a freshly supplied OAuth token: **9 passed, 8 skipped, 8 destructive cases deselected**. The skips cover unavailable template/job fixtures and accounts without continuation pages. Template listing returned HTTP 403 because this grant lacks `brandtemplate:content:read`; the account reports Autofill/brand-template capabilities, but the OAuth app must request the missing scope and the connection must reauthorize before template discovery can run. Destructive cases were collected without execution. No token is stored in the repository. Check pass/skip counts and coverage in each configured live run.

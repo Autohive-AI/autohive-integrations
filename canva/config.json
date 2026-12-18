@@ -1,7 +1,7 @@
 {
     "name": "canva",
     "display_name": "Canva",
-    "version": "2.0.1",
+    "version": "3.0.0",
     "description": "Canva integration for managing assets, designs, and folders",
     "entry_point": "canva.py",
     "supports_connected_account": true,
@@ -17,10 +17,21 @@
             "design:meta:read",
             "folder:read",
             "folder:write",
-            "profile:read"
+            "profile:read",
+            "brandtemplate:content:read"
         ]
     },
     "actions": {
+        "get_user_profile": {
+            "display_name": "Get User Profile",
+            "description": "Get the authenticated Canva user's profile, including their display name. Uses profile:read, also required for the connected-account display.",
+            "input_schema": {"type": "object", "properties": {}, "required": []},
+            "output_schema": {
+                "type": "object",
+                "properties": {"profile": {"type": "object", "description": "Canva user profile, including display_name when available."}},
+                "required": ["profile"]
+            }
+        },
         "get_user_capabilities": {
             "display_name": "Get User Capabilities",
             "description": "Get the capabilities available to the authenticated user based on their Canva plan (Free, Pro, Enterprise). Use this to check if a user has access to premium features before attempting operations that require specific capabilities.",
@@ -879,6 +890,174 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            }
+        },
+        "get_brand_template_dataset": {
+            "display_name": "Get Brand Template Fields",
+            "description": "Inspect the named data fields of a prepared Canva brand template before autofilling. Requires a Canva plan with brand template access.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "brand_template_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Brand template ID, not an ordinary design ID."
+                    }
+                },
+                "required": [
+                    "brand_template_id"
+                ]
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "dataset": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        },
+                        "description": "Field names mapped to their Canva dataset definitions."
+                    }
+                },
+                "required": [
+                    "dataset"
+                ]
+            }
+        },
+        "autofill_brand_template": {
+            "display_name": "Fill Brand Template",
+            "description": "Create a new design from a prepared brand template using text and image fields. Read get_brand_template_dataset first: Canva silently ignores unknown field names. Poll get_design_autofill_status, then export_design with format jpg. Requires an eligible Canva plan.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "brand_template_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Source brand template ID."
+                    },
+                    "data": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "additionalProperties": {
+                            "oneOf": [
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "const": "text",
+                                            "type": "string"
+                                        },
+                                        "text": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "text"
+                                    ]
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "const": "image",
+                                            "type": "string"
+                                        },
+                                        "asset_id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "description": "Canva image asset ID returned by upload_asset and get_asset_upload_status."
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "asset_id"
+                                    ]
+                                }
+                            ]
+                        },
+                        "description": "Exact template field names mapped to {type: text, text: value} or {type: image, asset_id: Canva asset ID}."
+                    },
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "Optional title for the new design."
+                    }
+                },
+                "required": [
+                    "brand_template_id",
+                    "data"
+                ]
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "job_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Autofill job ID; pass to get_design_autofill_status."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "in_progress",
+                            "success",
+                            "failed"
+                        ]
+                    },
+                    "design": {
+                        "type": "object",
+                        "description": "Generated design summary on success; use design.id with export_design."
+                    }
+                },
+                "required": [
+                    "job_id",
+                    "status"
+                ]
+            }
+        },
+        "get_design_autofill_status": {
+            "display_name": "Get Template Fill Status",
+            "description": "Check an autofill job once. If in_progress, poll again later. On success use design.id to export as JPG. Failed jobs return an action error.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "job_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "ID returned by autofill_brand_template."
+                    }
+                },
+                "required": [
+                    "job_id"
+                ]
+            },
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "job_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Autofill job ID; pass to get_design_autofill_status."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "in_progress",
+                            "success",
+                            "failed"
+                        ]
+                    },
+                    "design": {
+                        "type": "object",
+                        "description": "Generated design summary on success; use design.id with export_design."
+                    }
+                },
+                "required": [
+                    "job_id",
+                    "status"
+                ]
             }
         }
     }

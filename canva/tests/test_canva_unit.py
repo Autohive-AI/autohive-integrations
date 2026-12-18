@@ -17,8 +17,7 @@ from autohive_integrations_sdk import FetchResponse, ResultType
 _parent = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, _parent)
 
-import canva as canva_mod  # noqa: E402
-from canva import CanvaConnectedAccountHandler  # noqa: E402
+import canva.canva as canva_mod  # noqa: E402
 
 canva_integration = canva_mod.canva
 
@@ -81,7 +80,7 @@ async def test_connected_account_full_name():
             {"team_user": {"user_id": "u-123", "team_id": "t-456"}},
         ]
     )
-    result = await CanvaConnectedAccountHandler().get_account_info(ctx)
+    result = await canva_mod.CanvaConnectedAccountHandler().get_account_info(ctx)
     assert result.username == "Jane Doe"
     assert result.first_name == "Jane"
     assert result.last_name == "Doe"
@@ -97,7 +96,7 @@ async def test_connected_account_single_name():
             {"team_user": {"user_id": "u-1", "team_id": "t-1"}},
         ]
     )
-    result = await CanvaConnectedAccountHandler().get_account_info(ctx)
+    result = await canva_mod.CanvaConnectedAccountHandler().get_account_info(ctx)
     assert result.first_name == "Cher"
     assert result.last_name is None
 
@@ -110,7 +109,7 @@ async def test_connected_account_multi_word_last_name():
             {"team_user": {"user_id": "u", "team_id": "t"}},
         ]
     )
-    result = await CanvaConnectedAccountHandler().get_account_info(ctx)
+    result = await canva_mod.CanvaConnectedAccountHandler().get_account_info(ctx)
     assert result.first_name == "Jane"
     assert result.last_name == "Van Der Berg"
 
@@ -118,7 +117,7 @@ async def test_connected_account_multi_word_last_name():
 @pytest.mark.asyncio
 async def test_connected_account_no_name_or_team():
     ctx = make_ctx_multi([{"profile": {}}, {}])
-    result = await CanvaConnectedAccountHandler().get_account_info(ctx)
+    result = await canva_mod.CanvaConnectedAccountHandler().get_account_info(ctx)
     assert result.username is None
     assert result.first_name is None
     assert result.last_name is None
