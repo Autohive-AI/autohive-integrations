@@ -155,7 +155,8 @@ async def test_destructive_and_strict_runs_require_portal_before_opening_sdk_con
 
 
 @pytest.mark.parametrize("exitstatus", [pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED, pytest.ExitCode.INTERRUPTED])
-def test_json_report_requires_passing_suite_even_when_all_actions_are_verified(tmp_path, exitstatus):
+@pytest.mark.parametrize("missing,skipped", [(False, 0), (True, 0), (False, 1)])
+def test_json_report_matches_final_strict_run_status(tmp_path, exitstatus, missing, skipped):
     import json
     from pathlib import Path
     from hubspot.tests.conftest import pytest_sessionfinish
@@ -165,12 +166,18 @@ def test_json_report_requires_passing_suite_even_when_all_actions_are_verified(t
     report = tmp_path / "actions.json"
     session.config.getoption.side_effect = lambda option: str(report) if option == "--hubspot-action-report" else True
     config_path = Path(__file__).parents[1] / "config.json"
-    session.config._verified_hubspot_actions = set(json.loads(config_path.read_text())["actions"])
-    session.config.pluginmanager.getplugin.return_value.stats = {"skipped": []}
+    expected = set(json.loads(config_path.read_text())["actions"])
+    verified = expected - {sorted(expected)[0]} if missing else expected
+    session.config._verified_hubspot_actions = verified
+    session.config.pluginmanager.getplugin.return_value.stats = {"skipped": [object()] * skipped}
     pytest_sessionfinish(session, exitstatus)
     result = json.loads(report.read_text())
-    assert result["missing_actions"] == []
-    assert result["pytest_exit_code"] == int(exitstatus)
-    assert result["suite_passed"] is (exitstatus == pytest.ExitCode.OK)
-    assert result["complete"] is (exitstatus == pytest.ExitCode.OK)
-    assert session.exitstatus == exitstatus
+    final_status = (
+        pytest.ExitCode.TESTS_FAILED if exitstatus == pytest.ExitCode.OK and (missing or skipped) else exitstatus
+    )
+    assert result["missing_actions"] == sorted(expected - verified)
+    assert result["skipped_tests"] == skipped
+    assert result["pytest_exit_code"] == int(final_status)
+    assert result["suite_passed"] is (final_status == pytest.ExitCode.OK)
+    assert result["complete"] is (final_status == pytest.ExitCode.OK)
+    assert session.exitstatus == final_status

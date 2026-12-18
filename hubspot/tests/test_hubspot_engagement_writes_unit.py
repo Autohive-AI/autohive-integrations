@@ -149,8 +149,28 @@ async def test_update_call_rejects_invalid_input_without_write(make_context, inp
 @pytest.mark.parametrize("response", [asyncio.TimeoutError(), FetchResponse(status=200, headers={}, data={"id": "11"})])
 async def test_update_call_requires_confirmed_matching_record_without_resend(make_context, response):
     context = make_context()
+    context.config = {"max_retries": 3}
     context.fetch.side_effect = [response]
     result = await hubspot.execute_action("update_call", {"call_id": "10", "title": "Revised"}, context)
     assert result.type == ResultType.ACTION_ERROR
     assert "before retrying" in result.result.message
     context.fetch.assert_awaited_once()
+    assert context.fetch.call_args.kwargs["retry_count"] == 3
+
+
+@pytest.mark.parametrize(
+    "inputs,properties",
+    [
+        ({"body": ""}, {"hs_call_body": ""}),
+        ({"duration_ms": 0}, {"hs_call_duration": "0"}),
+    ],
+)
+async def test_update_call_accepts_standalone_empty_and_zero_values(make_context, inputs, properties):
+    context = make_context()
+    context.fetch.return_value = FetchResponse(status=200, headers={}, data={"id": "10"})
+    result = await hubspot.execute_action("update_call", {"call_id": "10", **inputs}, context)
+    assert result.type == ResultType.ACTION
+    request = context.fetch.call_args
+    assert request.args[0] == "https://api.hubapi.com/crm/v3/objects/calls/10"
+    assert request.kwargs["method"] == "PATCH"
+    assert request.kwargs["json"] == {"properties": properties}

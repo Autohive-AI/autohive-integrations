@@ -82,14 +82,15 @@ def pytest_sessionfinish(session, exitstatus):
     expected = json.loads((Path(__file__).parents[1] / "config.json").read_text())["actions"]
     reporter = session.config.pluginmanager.getplugin("terminalreporter")
     skipped = len(reporter.stats.get("skipped", [])) if reporter else 0
-    summary = action_coverage_summary(
-        expected, getattr(session.config, "_verified_hubspot_actions", set()), skipped, exitstatus
-    )
+    verified = getattr(session.config, "_verified_hubspot_actions", set())
+    final_status = exitstatus
+    if exitstatus == pytest.ExitCode.OK and (set(expected) - verified or skipped):
+        final_status = pytest.ExitCode.TESTS_FAILED
+    session.exitstatus = final_status
+    summary = action_coverage_summary(expected, verified, skipped, final_status)
     report_path = session.config.getoption("--hubspot-action-report")
     if report_path:
         Path(report_path).write_text(json.dumps(summary, indent=2) + "\n")
     if reporter:
         reporter.write_sep("=", "HubSpot live action completeness")
         reporter.write_line(json.dumps(summary, indent=2))
-    if not summary["complete"] and exitstatus == pytest.ExitCode.OK:
-        session.exitstatus = pytest.ExitCode.TESTS_FAILED
