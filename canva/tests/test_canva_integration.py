@@ -31,6 +31,13 @@ import canva.canva as canva_mod  # noqa: E402
 
 canva_integration = canva_mod.canva
 
+# Read-only fixtures verified on the Canva test account. Environment values override
+# these defaults for other accounts. Never store OAuth tokens or expiring job IDs here.
+TEST_RESOURCE_DEFAULTS = {
+    "CANVA_TEST_FOLDER_ID": "root",
+    "CANVA_TEST_ASSET_ID": "MAHHux5pAzc",  # Auckland skyline image; metadata reads only.
+}
+
 pytestmark = pytest.mark.integration
 
 # A tiny 1x1 red-pixel PNG for upload/asset lifecycle tests.
@@ -233,7 +240,7 @@ async def poll_job(context, action, inputs):
 
 
 def require_resource(env_credentials, name):
-    value = env_credentials(name)
+    value = env_credentials(name) or TEST_RESOURCE_DEFAULTS.get(name)
     if not value:
         pytest.skip(f"{name} not set — supply a dedicated test resource")
     return value
