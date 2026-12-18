@@ -1,6 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
+import sympy as sp
 from autohive_integrations_sdk import ResultType
 
 from math_solver.math_solver import SymPyMathSolver, math_solver
@@ -26,6 +27,37 @@ def test_supported_math(expression, expected):
     assert str(SymPyMathSolver().safe_eval(expression)) == expected
 
 
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "().__class__.__bases__[0].__subclasses__()",
+        "sin.__globals__",
+        "__import__('os')",
+        "open('file')",
+        "(lambda: 1)()",
+        "[x for x in [1]]",
+        "x[0]",
+        "(x := 1)",
+        "sin(x, **{})",
+        "Matrix([['1+1']])",
+        "simplify('x+1')",
+        "symbols('__class__')",
+        "symbols('x:1000000')",
+        "symbols('a.b')",
+        "'x'",
+        "True",
+        "{}",
+        "2**1001",
+        "[1]*1000",
+        "1+" * 300 + "1",
+        "sin(" * 50 + "x" + ")" * 50,
+    ],
+)
+def test_rejects_python_and_string_parsing(expression):
+    with pytest.raises(ValueError):
+        SymPyMathSolver().safe_eval(expression)
+
+
 async def run_action(action, inputs):
     context = Mock(auth={})
     result = await math_solver.execute_action(action, inputs, context)
@@ -42,10 +74,73 @@ async def run_action(action, inputs):
         ("calculus", {"expression": "x", "operation": "integral", "parameters": {"limits": [0, "pi"]}}, "pi**2/2"),
         ("linear_algebra", {"matrix_data": "[[1,2],[3,4]]", "operation": "determinant"}, "-2"),
         ("linear_algebra", {"matrix_data": "Matrix([[1,2],[3,4]])", "operation": "determinant"}, "-2"),
-        ("geometry", {"shape": "circle", "problem_type": "area", "parameters": {"radius": 2}}, "4*pi"),
+        ("geometry", {"shape": "circle", "problem_type": "area", "parameters": {"radius": "sqrt(4)"}}, "4*pi"),
         ("statistics", {"operation": "mean", "data": "[1,2,3]"}, "2.0"),
         ("probability", {"operation": "simple", "data": '{"favorable": 1, "total": 2}'}, "0.5"),
     ],
 )
 async def test_action_success(action, inputs, expected):
     assert (await run_action(action, inputs))["result"] == expected
+
+
+@pytest.mark.parametrize(
+    ("action", "inputs"),
+    [
+        ("algebra", {"expression": "sin.__globals__", "operation": "simplify"}),
+        ("algebra", {"expression": "x", "operation": "substitute", "variables": ["x=sin.__globals__"]}),
+        ("calculus", {"expression": "sin.__globals__", "operation": "derivative"}),
+        ("calculus", {"expression": "x", "operation": "limit", "parameters": {"point": "sin.__globals__"}}),
+        ("calculus", {"expression": "x", "operation": "derivative", "parameters": {"order": "sin.__globals__"}}),
+        ("linear_algebra", {"matrix_data": '[["sin.__globals__"]]', "operation": "determinant"}),
+        ("linear_algebra", {"matrix_data": "Matrix([['sin.__globals__']])", "operation": "determinant"}),
+        ("linear_algebra", {"matrix_data": "[[1]]", "second_matrix": '[["sin.__globals__"]]', "operation": "multiply"}),
+        (
+            "geometry",
+            {"shape": "line", "problem_type": "distance", "parameters": {"points": [["sin.__globals__", 0], [0, 0]]}},
+        ),
+        (
+            "probability",
+            {"operation": "distribution", "distribution_type": "normal", "data": '{"mean": "sin.__globals__"}'},
+        ),
+    ],
+)
+async def test_actions_reject_unsafe_inputs(action, inputs):
+    assert (await run_action(action, inputs))["result"].startswith("Error:")
+
+
+async def test_legacy_code_action_never_executes(tmp_path):
+    sentinel = tmp_path / "executed"
+    data = await run_action("sympy", {"python_code": f"open({str(sentinel)!r}, 'w').write('unsafe')"})
+    assert "disabled" in data["error"]
+    assert data["files"] == []
+    assert not sentinel.exists()
+
+
+def test_symbols_remain_symbolic():
+    assert SymPyMathSolver().safe_eval("symbols('a')") == sp.Symbol("a")
+
+
+@pytest.mark.parametrize("action", ["algebra", "calculus", "linear_algebra", "geometry", "probability"])
+async def test_injection_has_no_side_effects(action, tmp_path):
+    import json
+
+    sentinel = tmp_path / "injected"
+    payload = f"__import__('pathlib').Path({str(sentinel)!r}).write_text('unsafe')"
+    inputs = {
+        "algebra": {"expression": payload, "operation": "simplify"},
+        "calculus": {"expression": "x", "operation": "integral", "parameters": {"limits": [0, payload]}},
+        "linear_algebra": {"matrix_data": json.dumps([[payload]]), "operation": "determinant"},
+        "geometry": {"shape": "line", "problem_type": "distance", "parameters": {"points": [[payload, 0], [0, 0]]}},
+        "probability": {
+            "operation": "distribution",
+            "distribution_type": "normal",
+            "data": json.dumps({"mean": payload}),
+        },
+    }
+    assert (await run_action(action, inputs[action]))["result"].startswith("Error:")
+    assert not sentinel.exists()
+
+
+def test_rejects_object_values():
+    with pytest.raises(ValueError):
+        SymPyMathSolver().parse_values({"unexpected": 1})
