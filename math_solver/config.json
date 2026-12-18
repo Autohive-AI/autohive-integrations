@@ -1,7 +1,7 @@
 {
   "name": "Math Solver",
   "display_name": "Advanced Mathematical Operations",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "entry_point": "math_solver.py",
   "description": "Comprehensive mathematical solver using SymPy for algebra, calculus, geometry, statistics, and more",
   "actions": {
@@ -202,14 +202,14 @@
       }
     },
     "sympy": {
-      "display_name": "SymPy Code Execution",
-      "description": "Execute custom SymPy code for advanced mathematical problems and multi-step solutions",
+      "display_name": "SymPy Code Execution (Disabled)",
+      "description": "Disabled for security. Use the dedicated mathematical actions instead.",
       "input_schema": {
         "type": "object",
         "properties": {
           "python_code": {
             "type": "string",
-            "description": "Python code using SymPy for mathematical computations. All major SymPy modules are pre-imported."
+            "description": "Legacy input retained for compatibility; code is never executed."
           },
           "problem_description": {
             "type": "string",

@@ -9,7 +9,7 @@ Supports 7 main actions:
 4. geometry - Geometric calculations (area, perimeter, volume, distance)
 5. statistics - Statistical analysis (mean, median, variance, std_dev)
 6. probability - Probability calculations and distributions
-7. sympy - Advanced SymPy code execution
+7. sympy - Disabled legacy code execution action
 """
 
 # ruff: noqa: F403, F405
@@ -17,12 +17,10 @@ from __future__ import annotations
 from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandler, ActionResult
 from typing import Dict, Any
 import sympy as sp
-import io
-import base64
-import os
-import tempfile
-import traceback
 import json
+import ast
+import operator
+import re as regex
 from sympy import *  # noqa: F401, F403
 from sympy.geometry import *  # noqa: F401, F403
 from sympy.stats import *  # noqa: F401, F403
@@ -40,24 +38,10 @@ class SymPyMathSolver:
         self.x, self.y, self.z, self.t = symbols("x y z t")
         self.n = Symbol("n", integer=True)
 
-    def safe_eval(self, expression_str, local_vars=None):
-        """
-        Safely evaluate a SymPy expression string in a controlled namespace.
-
-        Args:
-            expression_str: String representation of mathematical expression
-            local_vars: Optional dictionary of additional local variables
-
-        Returns:
-            Evaluated SymPy expression object
-
-        Raises:
-            ValueError: If expression cannot be evaluated
-        """
-        if local_vars is None:
-            local_vars = {}
-
-        # Add common symbols and functions to the namespace
+    def safe_eval(self, expression_str):
+        """Interpret an allowlisted math AST without executing Python or parsing strings in SymPy."""
+        if not isinstance(expression_str, str) or len(expression_str) > 4096:
+            raise ValueError("Invalid expression: expected at most 4096 characters")
         namespace = {
             "x": self.x,
             "y": self.y,
@@ -68,6 +52,8 @@ class SymPyMathSolver:
             "E": sp.E,
             "I": sp.I,
             "oo": sp.oo,
+        }
+        functions = {
             "sin": sp.sin,
             "cos": sp.cos,
             "tan": sp.tan,
@@ -75,7 +61,6 @@ class SymPyMathSolver:
             "log": sp.log,
             "sqrt": sp.sqrt,
             "Matrix": sp.Matrix,
-            "symbols": sp.symbols,
             "solve": sp.solve,
             "diff": sp.diff,
             "integrate": sp.integrate,
@@ -87,13 +72,71 @@ class SymPyMathSolver:
             "cancel": sp.cancel,
             "apart": sp.apart,
             "together": sp.together,
-            **local_vars,
+        }
+        operators = {
+            ast.Add: operator.add,
+            ast.Sub: operator.sub,
+            ast.Mult: operator.mul,
+            ast.Div: operator.truediv,
+            ast.Pow: operator.pow,
         }
 
+        def visit(node, depth=0):
+            if depth > 40:
+                raise ValueError("Expression is too deeply nested")
+            if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+                return sp.Integer(node.value) if type(node.value) is int else sp.Float(node.value)
+            if isinstance(node, ast.Name) and node.id in namespace:
+                return namespace[node.id]
+            if isinstance(node, (ast.List, ast.Tuple)):
+                values = [visit(item, depth + 1) for item in node.elts]
+                return tuple(values) if isinstance(node, ast.Tuple) else values
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                value = visit(node.operand, depth + 1)
+                return value if isinstance(node.op, ast.UAdd) else -value
+            if isinstance(node, ast.BinOp) and type(node.op) in operators:
+                left, right = visit(node.left, depth + 1), visit(node.right, depth + 1)
+                if isinstance(left, (list, tuple)) or isinstance(right, (list, tuple)):
+                    raise ValueError("Sequence arithmetic is unsupported")
+                if isinstance(node.op, ast.Pow) and (
+                    right.is_number and (right.is_real is not True or abs(right) > 1000)
+                ):
+                    raise ValueError("Numeric exponent must be real with magnitude at most 1000")
+                result = operators[type(node.op)](left, right)
+                if isinstance(result, sp.Integer) and int(result).bit_length() > 16384:
+                    raise ValueError("Integer result is too large")
+                return result
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+                # This is the only string-bearing constructor; its argument is a symbol name,
+                # never a SymPy expression string (which would invoke SymPy's own evaluator).
+                if node.func.id == "symbols" and len(node.args) == 1:
+                    arg = node.args[0]
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        names = arg.value.replace(",", " ").split()
+                        if names and all(regex.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) for name in names):
+                            return sp.symbols(arg.value)
+                    raise ValueError("symbols requires plain symbol names")
+                if node.func.id in functions:
+                    return functions[node.func.id](*(visit(arg, depth + 1) for arg in node.args))
+            raise ValueError("Unsupported mathematical syntax")
+
         try:
-            return eval(expression_str, {"__builtins__": {}}, namespace)  # nosec B307
-        except Exception as e:
-            raise ValueError(f"Invalid expression: {str(e)}")
+            tree = ast.parse(expression_str, mode="eval")
+            if sum(1 for _ in ast.walk(tree)) > 512:
+                raise ValueError("Expression is too large")
+            return visit(tree.body)
+        except Exception as exc:
+            raise ValueError(f"Invalid expression: {exc}") from exc
+
+    def parse_values(self, value):
+        """Convert nested user values before SymPy can implicitly evaluate strings."""
+        if isinstance(value, str):
+            return self.safe_eval(value)
+        if isinstance(value, list):
+            return [self.parse_values(item) for item in value]
+        if isinstance(value, dict):
+            raise ValueError("Expected a number, expression, or list, not an object")
+        return value
 
 
 @math_solver.action("algebra")
@@ -204,26 +247,26 @@ class Calculus(ActionHandler):
 
             # Perform the requested calculus operation
             if operation == "derivative":
-                order = parameters.get("order", 1)
+                order = solver.parse_values(parameters.get("order", 1))
                 result = diff(expr, var_symbol, order)
                 steps = f"Taking the {order}-order derivative of {expr} with respect to {variable}"
             elif operation == "integral":
                 # Check if definite or indefinite integral
                 if "limits" in parameters:
-                    limits = parameters["limits"]
+                    limits = solver.parse_values(parameters["limits"])
                     result = integrate(expr, (var_symbol, limits[0], limits[1]))
                     steps = f"Computing definite integral from {limits[0]} to {limits[1]}"
                 else:
                     result = integrate(expr, var_symbol)
                     steps = f"Computing indefinite integral with respect to {variable}"
             elif operation == "limit":
-                point = parameters.get("point", 0)
+                point = solver.parse_values(parameters.get("point", 0))
                 direction = parameters.get("direction", "+-")
                 result = limit(expr, var_symbol, point, direction)
                 steps = f"Computing limit as {variable} approaches {point}"
             elif operation == "series":
-                point = parameters.get("point", 0)
-                order = parameters.get("order", 6)
+                point = solver.parse_values(parameters.get("point", 0))
+                order = solver.parse_values(parameters.get("order", 6))
                 result = series(expr, var_symbol, point, order)
                 steps = f"Taylor series expansion around {variable}={point} up to order {order}"
             elif operation == "differential_equation":
@@ -277,7 +320,7 @@ class LinearAlgebra(ActionHandler):
                 matrix = solver.safe_eval(matrix_data)
             else:
                 # Assume it's a list format
-                data = json.loads(matrix_data)
+                data = solver.parse_values(json.loads(matrix_data))
                 matrix = Matrix(data)
 
             if operation == "determinant":
@@ -300,7 +343,7 @@ class LinearAlgebra(ActionHandler):
                     if second_matrix.startswith("Matrix"):
                         matrix2 = solver.safe_eval(second_matrix)
                     else:
-                        data2 = json.loads(second_matrix)
+                        data2 = solver.parse_values(json.loads(second_matrix))
                         matrix2 = Matrix(data2)
                     result = matrix * matrix2
                     steps = f"Multiplying {matrix.shape[0]}x{matrix.shape[1]} matrix by {matrix2.shape[0]}x{matrix2.shape[1]} matrix"  # noqa: E501
@@ -354,6 +397,7 @@ class Geometry(ActionHandler):
         parameters = inputs["parameters"]
 
         try:
+            parameters = {key: SymPyMathSolver().parse_values(value) for key, value in parameters.items()}
             # Calculate based on shape and problem type
             if shape == "circle":
                 if "radius" in parameters:
@@ -556,16 +600,16 @@ class Probability(ActionHandler):
             elif operation == "distribution":
                 if distribution_type == "normal":
                     params = json.loads(data)
-                    mu = params.get("mean", 0)
-                    sigma = params.get("std", 1)
+                    mu = SymPyMathSolver().parse_values(params.get("mean", 0))
+                    sigma = SymPyMathSolver().parse_values(params.get("std", 1))
                     Normal("X", mu, sigma)
                     result = f"Normal distribution N({mu}, {sigma}²)"
                     explanation = f"Normal distribution with mean={mu}, std={sigma}"
                     steps = f"Creating normal distribution with parameters: mean (μ) = {mu}, standard deviation (σ) = {sigma}"  # noqa: E501
                 elif distribution_type == "binomial":
                     params = json.loads(data)
-                    n = params.get("n", 10)
-                    p = params.get("p", 0.5)
+                    n = SymPyMathSolver().parse_values(params.get("n", 10))
+                    p = SymPyMathSolver().parse_values(params.get("p", 0.5))
                     Binomial("X", n, p)
                     result = f"Binomial distribution B({n}, {p})"
                     explanation = f"Binomial distribution with n={n}, p={p}"
@@ -603,132 +647,18 @@ class Probability(ActionHandler):
 
 @math_solver.action("sympy")
 class SymPy(ActionHandler):
-    """
-    SymPy Code Execution Handler
+    """Retain the legacy action contract while refusing unsafe in-process Python execution."""
 
-    Allows execution of custom SymPy Python code for advanced mathematical operations.
-
-    Input parameters:
-        - python_code: Python code string using SymPy functions
-        - problem_description: Description of the problem being solved
-
-    Returns:
-        - result: stdout from code execution
-        - files: List of generated output files (plots, data files, etc.)
-        - steps: Description of the execution process
-        - error: stderr if execution failed (optional)
-
-    Note: Code executes in isolated temporary directory with full SymPy namespace.
-    """
-
-    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> Dict[str, Any]:
-        python_code = inputs["python_code"]
-        problem_description = inputs.get("problem_description", "Advanced mathematical computation")
-
-        if not python_code:
-            raise ValueError("python_code is required")
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            context.logger.info(f"Executing SymPy code in temporary directory: {temp_dir}")
-
-            # Create isolated working directory
-            work_dir = os.path.join(temp_dir, "math_output")
-            os.makedirs(work_dir, exist_ok=True)
-
-            # Take snapshot of existing files to identify new outputs
-            existing_files_snapshot = set()
-            for root, _dirs, files in os.walk(work_dir):
-                for fname in files:
-                    rel_path = os.path.relpath(os.path.join(root, fname), work_dir)
-                    existing_files_snapshot.add(rel_path)
-
-            stdout_io = io.StringIO()
-            stderr_io = io.StringIO()
-
-            # Build execution namespace with SymPy symbols and functions
-            exec_globals = {
-                "__name__": "__main__",
-                "__file__": "<sympy_code>",
-                "OUTPUT_DIR": ".",
-                # Import all of SymPy
-                **{name: getattr(sp, name) for name in dir(sp) if not name.startswith("_")},
-                # Additional useful imports
-                "json": json,
-                "os": os,
-                "base64": base64,
-            }
-
-            # Execute user code with output redirection
-            returncode = 0
-            try:
-                original_cwd = os.getcwd()
-                os.chdir(work_dir)
-
-                import contextlib
-
-                with contextlib.redirect_stdout(stdout_io), contextlib.redirect_stderr(stderr_io):
-                    exec(python_code, exec_globals)  # nosec B102
-
-            except Exception:
-                returncode = 1
-                stderr_io.write(traceback.format_exc())
-            finally:
-                try:
-                    os.chdir(original_cwd)
-                except Exception as e:
-                    context.logger.error(f"Failed to restore working directory: {e}")
-
-            stdout = stdout_io.getvalue()
-            stderr = stderr_io.getvalue()
-
-            # Collect output files created during execution
-            output_files = []
-            for root, _dirs, files in os.walk(work_dir):
-                for fname in files:
-                    rel_path = os.path.relpath(os.path.join(root, fname), work_dir)
-                    if rel_path in existing_files_snapshot:
-                        continue
-
-                    file_abs_path = os.path.join(root, fname)
-                    try:
-                        # Read and encode file content
-                        with open(file_abs_path, "rb") as f_out:
-                            file_content_bytes = f_out.read()
-                        content_b64 = base64.b64encode(file_content_bytes).decode("utf-8")
-
-                        # Detect content type from file extension
-                        if fname.endswith((".png", ".jpg", ".jpeg")):
-                            content_type = f"image/{fname.split('.')[-1]}"
-                        elif fname.endswith(".pdf"):
-                            content_type = "application/pdf"
-                        elif fname.endswith(".txt"):
-                            content_type = "text/plain"
-                        elif fname.endswith(".json"):
-                            content_type = "application/json"
-                        else:
-                            content_type = "application/octet-stream"
-
-                        output_files.append({"name": rel_path, "content": content_b64, "contentType": content_type})
-                    except Exception as e:
-                        context.logger.error(f"Failed to process output file {rel_path}: {e}")
-
-            # Generate execution steps description
-            code_lines = len(python_code.split("\n"))
-            steps = f"Executing custom SymPy code for: {problem_description}\n"
-            steps += f"Code execution: {code_lines} lines of Python code with full SymPy namespace\n"
-            steps += "Working directory: isolated temporary environment\n"
-
-            if output_files:
-                steps += f"Generated {len(output_files)} output file(s): {', '.join([f['name'] for f in output_files])}"
-            else:
-                steps += "No output files generated"
-
-            result_data = {"result": stdout, "files": output_files, "steps": steps}
-
-            if stderr:
-                result_data["error"] = stderr
-
-            if returncode != 0:
-                context.logger.error("SymPy script execution failed")
-
-            return ActionResult(data=result_data, cost_usd=0.0)
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext) -> ActionResult:
+        message = (
+            "Custom Python execution is disabled for security. "
+            "Use the algebra, calculus, linear_algebra, geometry, statistics, or probability actions."
+        )
+        steps = (
+            f"{message} Rejected {len(inputs['python_code'])} characters for: "
+            f"{inputs.get('problem_description', 'Advanced mathematical computation')}"
+        )
+        return ActionResult(
+            data={"result": "", "files": [], "steps": steps, "error": message},
+            cost_usd=0.0,
+        )

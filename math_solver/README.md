@@ -7,11 +7,11 @@ algebra, calculus, matrices, geometry, statistics, and probability. Mathematical
 results include a string representation, and most actions also return LaTeX and
 an explanation.
 
-This migration preserves version 1.0.0 and its existing behavior. **This version
-executes Python supplied through expressions and the `sympy` action. It is not a
-sandbox for untrusted input.** A separate security fix must be reviewed before
-using it with untrusted requests. A temporary working directory does not isolate
-code from the host process's credentials, files, or permissions.
+Version 2.0.0 replaces Python expression execution with a restricted mathematical
+parser. **Breaking change:** the legacy `sympy` action is disabled. It retains its
+input/output schema and returns an explanatory `error`, an empty `result`, and no
+files. Migrate custom scripts to the dedicated mathematical actions. `steps`
+identifies the rejected request without executing it.
 
 ## Setup & Authentication
 
@@ -28,7 +28,7 @@ required. Computation runs locally using SymPy.
 | `geometry` | circle/rectangle/triangle area and perimeter, sphere area and volume, distance between line points | `shape`, `problem_type`, `parameters` |
 | `statistics` | mean, median, population variance, population standard deviation | `operation`, `data` as a JSON array string |
 | `probability` | simple probability, normal/binomial distribution descriptions, expected value | `operation`, `data` as a JSON object string, optional `distribution_type` |
-| `sympy` | Custom Python execution with SymPy imports; unsafe for untrusted input | `python_code`, optional `problem_description` |
+| `sympy` | Disabled; returns a migration message without executing input | `python_code`, optional `problem_description` |
 
 The legacy config also lists options not implemented by the handlers, including
 correlation, additional geometry shapes/operations, and additional probability
@@ -43,10 +43,26 @@ series `point`. Geometry parameters depend on the shape, such as `radius`,
 `length`/`width`, `sides`, `vertices`, or `points`.
 
 Most actions return `result`, `latex`, and `steps`. Geometry also returns
-`diagram`; statistics and probability return `explanation`. The `sympy` action
-returns captured output in `result`, `steps`, generated base64 `files`, and an
-optional `error`. Existing handlers report many calculation failures as a
+`diagram`; statistics and probability return `explanation`. The disabled `sympy` action
+returns an empty `result`, `steps`, no `files`, and an `error`. Existing handlers report many calculation failures as a
 `result` string beginning with `Error:`.
+
+## Expression Syntax and Limits
+
+Supported syntax includes numbers, `+`, `-`, `*`, `/`, `**`, lists/tuples, common
+symbols `x`, `y`, `z`, `t`, `n`, and constants `pi`, `E`, `I`, `oo`. Allowed direct
+calls are `sin`, `cos`, `tan`, `exp`, `log`, `sqrt`, `Matrix`, `symbols`, `solve`,
+`diff`, `integrate`, `limit`, `series`, `simplify`, `expand`, `factor`, `cancel`,
+`apart`, and `together`. `symbols` accepts plain symbol names such as `symbols('a')`.
+
+Attributes, indexing, comprehensions, keyword arguments, arbitrary Python, and
+string arguments to mathematical functions are rejected. String values in JSON
+matrices and numeric parameters are interpreted by the same restricted parser.
+Inputs are limited to 4096 characters, 512 AST nodes, and 40 nested expression
+levels. Numeric exponents must be real with magnitude at most 1000; symbolic
+exponents remain supported. Integer arithmetic results are limited to 16384 bits.
+These checks do not guarantee a CPU or memory budget for symbolic calculations;
+the execution environment still needs a runtime timeout.
 
 ## Requirements
 
@@ -89,7 +105,9 @@ hiveup validate --base-ref origin/master math_solver
 hiveup test math_solver
 ```
 
-Canonical offline tests cover supported expressions and SDK action results. They
+Canonical offline tests cover supported expressions, SDK action results, rejected
+Python syntax, implicit string parsing, and attempted file creation through
+injection inputs. The disabled script action is tested to ensure it creates no files. They
 use the real SymPy library without external requests or credentials. The legacy
 manual harness is omitted because it does not follow the SDK result contract or
 canonical test discovery. No root `.env.example` entries are needed.
