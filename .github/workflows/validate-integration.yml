@@ -16,6 +16,8 @@ jobs:
         with:
           fetch-depth: 0
 
+      # HiveUp 2 validates integrations that pin SDK 1.x or 2.x and skips the rest.
+      # The validate-v3 job below validates SDK 3+ and unpinned integrations.
       - name: Validate
         id: validate
         uses: autohive-ai/autohive-integrations-tooling@v2
@@ -57,6 +59,52 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: validation-comment
+          path: validation-artifact/
+          if-no-files-found: error
+          retention-days: 1
+
+  validate-v3:
+    runs-on: ubuntu-latest
+    name: Validate Integration (HiveUp 3)
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # HiveUp 3 validates integrations that pin SDK 3 or later, or have no readable SDK pin,
+      # and skips SDK 1.x and 2.x integrations, which the validate job validates.
+      - name: Validate
+        id: validate
+        uses: autohive-ai/autohive-integrations-tooling@v3
+        with:
+          base_ref: origin/${{ github.base_ref }}
+          # Fork-safe posting, as in the validate job: validate-integration-comment.yml
+          # posts this artifact under the validation-results-v3 header.
+          post_comment: 'false'
+
+      - name: Stage comment artifact
+        if: always()
+        shell: bash
+        env:
+          COMMENT_PATH: ${{ steps.validate.outputs.comment_path }}
+        run: |
+          set -euo pipefail
+          mkdir -p validation-artifact
+          # See the validate job: this artifact is untrusted and holds no PR number.
+          if [ -n "$COMMENT_PATH" ] && [ -f "$COMMENT_PATH" ]; then
+            cp "$COMMENT_PATH" validation-artifact/comment.md
+          else
+            : > validation-artifact/delete.marker
+          fi
+
+      - name: Upload comment artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-comment-v3
           path: validation-artifact/
           if-no-files-found: error
           retention-days: 1
