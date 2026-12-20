@@ -1,4 +1,4 @@
-from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandler, ActionResult, ActionError
+from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandler, ActionResult, ActionError, File
 
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
@@ -727,17 +727,8 @@ class GmailMessageParser:
                     padded_base64url_string = base64url_string + "=" * (-len(base64url_string) % 4)
                     # Decode from base64url (handles '-' and '_')
                     binary_data = base64.urlsafe_b64decode(padded_base64url_string)
-                    # Re-encode to standard base64 (uses '+' and '/', adds padding)
-                    standard_base64_bytes = base64.b64encode(binary_data)
-                    # Decode bytes to string for JSON output
-                    standard_base64_string = standard_base64_bytes.decode("utf-8")
-
                     files.append(
-                        {
-                            "name": filename,
-                            "contentType": payload.get("mimeType", "application/octet-stream"),
-                            "content": standard_base64_string,  # Store the standard base64 string
-                        }
+                        File.from_bytes(binary_data, filename, payload.get("mimeType", "application/octet-stream"))
                     )
                 except Exception as e:
                     print(f"Error retrieving or converting file {filename}: {e}")  # Updated log

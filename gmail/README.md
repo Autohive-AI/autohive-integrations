@@ -2,6 +2,22 @@
 
 Connects Autohive to the Gmail API to send, read, search, label, and organise email messages, threads, and drafts on behalf of an authenticated user.
 
+## SDK 3 attachment outputs
+
+This version pins `autohive-integrations-sdk==3.0.0rc1` (a release candidate).
+`read_email` and full `get_draft` return schema-declared SDK files. Attachments up to
+3 MiB retain the inline `name`, `contentType`, `content` response; larger attachments
+are uploaded before Lambda returns and use `name`, `contentType`, `key`, `sizeBytes`.
+This requires the platform's SDK 3 Lambda wrapper and per-invocation file upload grant.
+Missing grants fail with an action error instead of returning oversized attachment bytes.
+Repackage and deploy the integration to acquire the SDK 3 wrapper; changing the dependency
+alone on an existing deployed function is insufficient.
+
+Gmail attachment retrieval still decodes the complete attachment in memory. Outgoing
+send/reply/draft inputs retain their existing base64 contract; storage-key outputs must
+be resolved by the platform before reuse there. This change does not offload arbitrary
+message text or enforce an aggregate budget across multiple small inline attachments.
+
 ## Description
 
 This integration provides comprehensive Gmail functionality through Google's Gmail API v1. It supports the full email lifecycle — composing and sending plain-text or HTML messages with attachments, reading and replying to threads, managing drafts, applying and removing labels, and archiving messages.

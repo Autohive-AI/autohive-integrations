@@ -1,7 +1,7 @@
 {
     "name": "Gmail",
     "display_name": "Gmail",
-    "version": "2.4.2",
+    "version": "3.0.0",
     "description": "Send, read, and manage emails with labels and threads.",
     "entry_point": "gmail.py",
     "auth": {
@@ -313,26 +313,7 @@
                         "type": "array",
                         "description": "List of files to attach to the email",
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of the file to attach"
-                                },
-                                "contentType": {
-                                    "type": "string",
-                                    "description": "The MIME type of the file"
-                                },
-                                "content": {
-                                    "type": "string",
-                                    "description": "The file content encoded as base64"
-                                }
-                            },
-                            "required": [
-                                "name",
-                                "contentType",
-                                "content"
-                            ]
+                            "$ref": "https://cdn.autohive.com/schemas/sdk/file/v1.json"
                         }
                     }
                 },
@@ -1578,26 +1559,7 @@
                         "type": "array",
                         "description": "List of files attached to the draft",
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of the attached file"
-                                },
-                                "contentType": {
-                                    "type": "string",
-                                    "description": "The MIME type of the file"
-                                },
-                                "content": {
-                                    "type": "string",
-                                    "description": "The file content encoded as base64"
-                                }
-                            },
-                            "required": [
-                                "name",
-                                "contentType",
-                                "content"
-                            ]
+                            "$ref": "https://cdn.autohive.com/schemas/sdk/file/v1.json"
                         }
                     }
                 },
