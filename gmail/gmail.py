@@ -435,17 +435,13 @@ def create_email_message(body: str, files: list = None, is_html: bool = False) -
         for file_item in files:
             part = MIMEBase("application", "octet-stream")
 
-            # Decode base64 content. The input 'content' might be base64url encoded
-            # (e.g., if it came from a read_email action) and may lack padding.
-            # We use urlsafe_b64decode and ensure correct padding.
-            content_as_string = file_item["content"]
-
-            # Add necessary padding. len() on string is fine for calculating padding length.
-            padded_content_string = content_as_string + "=" * (-len(content_as_string) % 4)
-
-            # base64.urlsafe_b64decode can take an ASCII string or bytes.
-            # Encoding to 'ascii' bytes first is a robust practice.
-            file_binary_data = base64.urlsafe_b64decode(padded_content_string.encode("ascii"))
+            content = file_item["content"]
+            if isinstance(content, bytes):
+                file_binary_data = content
+            else:
+                # The standalone MIME helper also accepts legacy inline base64.
+                padded = content + "=" * (-len(content) % 4)
+                file_binary_data = base64.urlsafe_b64decode(padded.encode("ascii"))
             part.set_payload(file_binary_data)
 
             # Encode the payload in base64
@@ -490,6 +486,11 @@ def _normalize_addresses(value) -> str:
     if isinstance(value, list):
         return ", ".join(value)
     return str(value)
+
+
+async def read_attachments(files: List[File]) -> list:
+    """Read SDK file inputs before assembling Gmail's whole RFC822 message."""
+    return [{"name": file.name, "contentType": file.content_type, "content": await file.read()} for file in files]
 
 
 def build_raw_email(
@@ -870,6 +871,7 @@ class SendEmail(ActionHandler):
         """Send an email using Gmail API."""
 
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = "me"
 
@@ -890,6 +892,7 @@ class SendEmail(ActionHandler):
 class ReplyToThread(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = inputs.get("user_id", "me")
             thread_id = inputs["thread_id"]
@@ -1275,6 +1278,7 @@ class ArchiveEmails(ActionHandler):
 class CreateDraft(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = inputs.get("user_id", "me")
 
@@ -1370,6 +1374,7 @@ class CreateDraft(ActionHandler):
 class UpdateDraft(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = inputs.get("user_id", "me")
             draft_id = inputs["draft_id"]

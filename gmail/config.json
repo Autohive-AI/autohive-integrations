@@ -79,26 +79,7 @@
                         "type": "array",
                         "description": "List of files to attach to the reply",
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of the file to attach to the reply"
-                                },
-                                "contentType": {
-                                    "type": "string",
-                                    "description": "The MIME type of the file"
-                                },
-                                "content": {
-                                    "type": "string",
-                                    "description": "The file content encoded as base64"
-                                }
-                            },
-                            "required": [
-                                "name",
-                                "contentType",
-                                "content"
-                            ]
+                            "$ref": "https://cdn.autohive.com/schemas/sdk/file/v1.json"
                         }
                     }
                 },
@@ -378,26 +359,7 @@
                         "type": "array",
                         "description": "List of files to attach to the email",
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of the file to attach"
-                                },
-                                "contentType": {
-                                    "type": "string",
-                                    "description": "The MIME type of the file"
-                                },
-                                "content": {
-                                    "type": "string",
-                                    "description": "The file content encoded as base64"
-                                }
-                            },
-                            "required": [
-                                "name",
-                                "contentType",
-                                "content"
-                            ]
+                            "$ref": "https://cdn.autohive.com/schemas/sdk/file/v1.json"
                         }
                     }
                 },
@@ -1205,26 +1167,7 @@
                         "type": "array",
                         "description": "List of files to attach to the draft",
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of the file to attach"
-                                },
-                                "contentType": {
-                                    "type": "string",
-                                    "description": "The MIME type of the file"
-                                },
-                                "content": {
-                                    "type": "string",
-                                    "description": "The file content encoded as base64"
-                                }
-                            },
-                            "required": [
-                                "name",
-                                "contentType",
-                                "content"
-                            ]
+                            "$ref": "https://cdn.autohive.com/schemas/sdk/file/v1.json"
                         }
                     }
                 },
@@ -1327,26 +1270,7 @@
                         "type": "array",
                         "description": "List of files to attach to the draft. Note: This replaces any existing attachments - include all desired files in the update.",
                         "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": {
-                                    "type": "string",
-                                    "description": "Name of the file to attach"
-                                },
-                                "contentType": {
-                                    "type": "string",
-                                    "description": "The MIME type of the file"
-                                },
-                                "content": {
-                                    "type": "string",
-                                    "description": "The file content encoded as base64"
-                                }
-                            },
-                            "required": [
-                                "name",
-                                "contentType",
-                                "content"
-                            ]
+                            "$ref": "https://cdn.autohive.com/schemas/sdk/file/v1.json"
                         }
                     }
                 },

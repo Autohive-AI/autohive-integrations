@@ -95,3 +95,59 @@ async def test_large_attachment_without_platform_grant_returns_error():
             result = await gmail.execute_action("get_draft", {"draft_id": "d1"}, context)
     assert result.type == ResultType.ACTION_ERROR
     assert "no upload grant" in result.result.message
+
+
+@pytest.mark.parametrize(
+    "action,extra,resource",
+    [
+        ("send_email", {}, "send"),
+        ("reply_to_thread", {"thread_id": "t1", "message_id": "m1"}, "send"),
+        ("create_draft", {}, "create"),
+        ("update_draft", {"draft_id": "d1"}, "update"),
+    ],
+)
+@pytest.mark.parametrize("remote", [False, True])
+async def test_outgoing_actions_accept_sdk_files(action, extra, resource, remote):
+    import email
+
+    data = b"attachment bytes\x00\xff"
+    downloads = []
+
+    async def download(request):
+        assert "Authorization" not in request.headers
+        downloads.append(True)
+        return web.Response(body=data)
+
+    app = web.Application()
+    app.router.add_get("/file", download)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+    file = {"name": "attachment.bin", "contentType": "application/octet-stream"}
+    file.update({"url": f"http://127.0.0.1:{port}/file"} if remote else {"content": base64.b64encode(data).decode()})
+    service = attachment_service(b"")
+    service.users().getProfile().execute.return_value = {"emailAddress": "sender@example.com"}
+    service.users().messages().send().execute.return_value = {"id": "sent"}
+    response = {"id": "d1", "message": {"id": "m1", "threadId": "t1"}}
+    service.users().drafts().create().execute.return_value = response
+    service.users().drafts().update().execute.return_value = response
+    inputs = {"to": ["recipient@example.com"], "subject": "Test", "body": "Body", "files": [file], **extra}
+    try:
+        async with ExecutionContext(auth={}) as context:
+            with patch("gmail.gmail.build", return_value=service):
+                result = await gmail.execute_action(action, inputs, context)
+        assert result.type == ResultType.ACTION
+        if resource == "send":
+            raw = service.users().messages().send.call_args.kwargs["body"]["raw"]
+        else:
+            raw = getattr(service.users().drafts(), resource).call_args.kwargs["body"]["message"]["raw"]
+        message = email.message_from_bytes(base64.urlsafe_b64decode(raw))
+        attachments = [part for part in message.walk() if part.get_filename()]
+        assert len(attachments) == 1
+        assert attachments[0].get_filename().strip() == "attachment.bin"
+        assert attachments[0].get_payload(decode=True) == data
+        assert bool(downloads) == remote
+    finally:
+        await runner.cleanup()
