@@ -28,6 +28,16 @@ jobs:
     permissions:
       pull-requests: write
       actions: read
+    # One comment per HiveUp major version. Each validation job uploads its own artifact,
+    # and each comment has its own header, so one job never replaces or deletes the other's.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: validation-comment
+            header: validation-results
+          - artifact: validation-comment-v3
+            header: validation-results-v3
     steps:
       - name: Resolve PR number
         id: pr
@@ -73,7 +83,7 @@ jobs:
       - name: Download comment artifact
         uses: actions/download-artifact@v4
         with:
-          name: validation-comment
+          name: ${{ matrix.artifact }}
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: validation-artifact
@@ -97,7 +107,7 @@ jobs:
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           number: ${{ steps.pr.outputs.number }}
-          header: validation-results
+          header: ${{ matrix.header }}
           delete: true
 
       - name: Post sticky comment
@@ -105,5 +115,5 @@ jobs:
         uses: marocchino/sticky-pull-request-comment@v2
         with:
           number: ${{ steps.pr.outputs.number }}
-          header: validation-results
+          header: ${{ matrix.header }}
           path: validation-artifact/comment.md

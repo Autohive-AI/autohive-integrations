@@ -16,7 +16,7 @@ Do NOT guess the integration structure or conventions. Read the existing documen
 - **[Local Development](https://github.com/autohive-ai/autohive-integrations-tooling/blob/master/LOCAL_DEVELOPMENT.md)** — local development workflow and documentation map
 - **[Integration Checklist](https://github.com/autohive-ai/autohive-integrations-tooling/blob/master/INTEGRATION_CHECKLIST.md)** — manual review checklist
 
-For new integrations and explicitly scoped SDK upgrades, use `autohive-integrations-sdk~=2.1.0`. Preserve existing pins and behavior during documentation-only work or private-to-public moves. SDK `master` tracks 3.x development, not the released 2.1.0 contract.
+For new integrations and explicitly scoped SDK 2 upgrades, use `autohive-integrations-sdk~=2.1.0`. An explicitly scoped SDK 3 migration, such as adopting the SDK 3 file contract, uses `autohive-integrations-sdk~=3.0.0rc1`, which also accepts final 3.0.x releases; follow the [SDK 3 files guide](https://github.com/autohive-ai/integrations-sdk/blob/3.0.0rc1/docs/manual/files.md). CI validates SDK 3 integrations with HiveUp 3 and SDK 1–2 integrations with HiveUp 2. Preserve existing pins and behavior during documentation-only work or private-to-public moves. SDK `master` tracks 3.x development, not the released 2.1.0 contract.
 
 ## Local validation — run before every push
 
