@@ -5542,6 +5542,9 @@ class CreateCallActionHandler(ActionHandler):
             "hs_call_body": inputs.get("body"),
             "hs_call_duration": inputs.get("duration_ms"),
             "hubspot_owner_id": inputs.get("owner_id"),
+            "hs_call_direction": inputs.get("direction"),
+            "hs_call_disposition": inputs.get("outcome"),
+            "hs_activity_type": inputs.get("call_type"),
         }
         properties.update({key: str(value) for key, value in optional_properties.items() if value is not None})
 
@@ -5549,6 +5552,28 @@ class CreateCallActionHandler(ActionHandler):
         if contact_id := inputs.get("contact_id"):
             payload["associations"] = [_hubspot_defined_association(contact_id, 194)]
         return await _write_engagement(context, "calls", "POST", payload, "call")
+
+
+@hubspot.action("update_call")
+class UpdateCallActionHandler(ActionHandler):
+    async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
+        call_id = inputs["call_id"]
+        fields = {
+            "hs_call_title": inputs.get("title"),
+            "hs_timestamp": inputs.get("timestamp"),
+            "hs_call_body": inputs.get("body"),
+            "hs_call_duration": inputs.get("duration_ms"),
+            "hubspot_owner_id": inputs.get("owner_id"),
+            "hs_call_direction": inputs.get("direction"),
+            "hs_call_disposition": inputs.get("outcome"),
+            "hs_activity_type": inputs.get("call_type"),
+        }
+        properties = {key: str(value) for key, value in fields.items() if value is not None}
+        if not properties:
+            return ActionError(message="Provide at least one call field to update.")
+        return await _write_engagement(
+            context, f"calls/{call_id}", "PATCH", {"properties": properties}, "call", expected_id=call_id
+        )
 
 
 @hubspot.action("update_meeting")

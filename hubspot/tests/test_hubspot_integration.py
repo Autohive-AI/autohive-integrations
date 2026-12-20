@@ -65,7 +65,9 @@ async def live_context(request, env_credentials):
     allow_writes = request.node.get_closest_marker("destructive") is not None
     if allow_writes and not request.config.getoption("--run-hubspot-destructive"):
         pytest.skip("Destructive HubSpot tests require --run-hubspot-destructive and a dedicated test account")
-    expected_portal = env_credentials("HUBSPOT_TEST_PORTAL_ID")
+    expected_portal = (env_credentials("HUBSPOT_TEST_PORTAL_ID") or "").strip()
+    if (allow_writes or request.config.getoption("--require-all-hubspot-actions")) and not expected_portal:
+        pytest.fail("HUBSPOT_TEST_PORTAL_ID is required for destructive and strict HubSpot tests")
     sandbox_token = env_credentials("HUBSPOT_SANDBOX_ACCESS_TOKEN")
     # App-owned fixtures must be read with the same app that created them.
     use_sandbox = allow_writes or (expected_portal and sandbox_token)
@@ -1635,7 +1637,10 @@ async def test_update_meeting_activity(live_context):
 )
 class TestLeadCleanup:
     @pytest.mark.destructive
-    async def test_removes_company_link_and_preserves_lead_and_primary_contact(self, sdk_live_context):
+    @pytest.mark.parametrize("association_label", [None, "Primary"])
+    async def test_removes_selected_company_label_and_preserves_other_associations(
+        self, sdk_live_context, association_label
+    ):
         context = sdk_live_context
         sandbox_details_response = await context.fetch("https://api.hubapi.com/account-info/v3/details")
         assert sandbox_details_response.data["accountType"] == "DEVELOPER_TEST", "Use a developer test account"
@@ -1663,6 +1668,7 @@ class TestLeadCleanup:
                     "from_object_id": lead_id,
                     "to_object_type": "companies",
                     "to_object_id": company_id,
+                    **({"label": association_label} if association_label else {}),
                 },
                 context,
             )
@@ -1670,14 +1676,18 @@ class TestLeadCleanup:
             company_links_before_response = await context.fetch(
                 f"{OBJECTS_API_URL}/leads/{lead_id}/associations/companies"
             )
-            assert str(company_id) in {
-                str(link["toObjectId"]) for link in company_links_before_response.data["results"]
-            }
+            before = next(
+                link
+                for link in company_links_before_response.data["results"]
+                if str(link["toObjectId"]) == str(company_id)
+            )
+            before_types = {item["typeId"] for item in before["associationTypes"]}
             labels = await hubspot.execute_action(
                 "get_association_labels", {"from_object_type": "leads", "to_object_type": "companies"}, context
             )
             assert labels.type == ResultType.ACTION, labels.result
-            selected = next(label for label in labels.result.data["labels"] if label["label"] is None)
+            selected = next(label for label in labels.result.data["labels"] if label["label"] == association_label)
+            assert selected["typeId"] in before_types
             removed = await hubspot.execute_action(
                 "remove_lead_association",
                 {
@@ -1691,7 +1701,14 @@ class TestLeadCleanup:
             assert removed.type == ResultType.ACTION, removed.result
             assert removed.result.data["removed"] is True
             company_links = await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}/associations/companies")
-            assert str(company_id) not in {str(link["toObjectId"]) for link in company_links.data["results"]}
+            if association_label:
+                remaining = next(
+                    link for link in company_links.data["results"] if str(link["toObjectId"]) == str(company_id)
+                )
+                assert {item["typeId"] for item in remaining["associationTypes"]} == before_types - {selected["typeId"]}
+                assert any(item["label"] is None for item in remaining["associationTypes"])
+            else:
+                assert str(company_id) not in {str(link["toObjectId"]) for link in company_links.data["results"]}
             contact_links = await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}/associations/contacts")
             assert str(contact_id) in {str(link["toObjectId"]) for link in contact_links.data["results"]}
             lead_response = await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}")
@@ -2102,3 +2119,63 @@ class TestBatchLeadLifecycle:
             if lead_id:
                 await context.fetch(f"{OBJECTS_API_URL}/leads/{lead_id}", method="DELETE")
             await context.fetch(f"{OBJECTS_API_URL}/contacts/{contact_id}", method="DELETE")
+
+
+@pytest.mark.destructive
+async def test_call_fields_create_update_round_trip(live_context, env_credentials):
+    """Verify persisted call fields on a disposable record, including PATCH omission semantics."""
+    call_type = env_credentials("HUBSPOT_TEST_CALL_TYPE")
+    updated_type = env_credentials("HUBSPOT_TEST_UPDATED_CALL_TYPE")
+    if not call_type or not updated_type:
+        pytest.skip("Configure HUBSPOT_TEST_CALL_TYPE and HUBSPOT_TEST_UPDATED_CALL_TYPE in the sandbox")
+    call_id = None
+    url = f"{OBJECTS_API_URL}/calls"
+    fields = (
+        "hs_call_title,hs_timestamp,hs_call_body,hs_call_duration,"
+        "hs_call_direction,hs_call_disposition,hs_activity_type"
+    )
+    try:
+        created = await hubspot.execute_action(
+            "create_call",
+            {
+                "title": "Autohive disposable call fields regression",
+                "body": "Initial notes",
+                "duration_ms": 12000,
+                "direction": "OUTBOUND",
+                "outcome": "f240bbac-87c9-4f6e-bf70-924b57d47db7",
+                "call_type": call_type,
+            },
+            live_context,
+        )
+        assert created.type == ResultType.ACTION, created.result
+        call_id = created.result.data["call"]["id"]
+        before = (await live_context.fetch(f"{url}/{call_id}", params={"properties": fields})).data["properties"]
+        assert before["hs_call_direction"] == "OUTBOUND"
+        assert before["hs_call_disposition"] == "f240bbac-87c9-4f6e-bf70-924b57d47db7"
+        assert before["hs_activity_type"] == call_type
+        updated = await hubspot.execute_action(
+            "update_call",
+            {
+                "call_id": call_id,
+                "body": "",
+                "duration_ms": 0,
+                "direction": "INBOUND",
+                "outcome": "73a0d17f-1163-4015-bdd5-ec830791da20",
+                "call_type": updated_type,
+            },
+            live_context,
+        )
+        assert updated.type == ResultType.ACTION, updated.result
+        after = (await live_context.fetch(f"{url}/{call_id}", params={"properties": fields})).data["properties"]
+        assert after["hs_call_direction"] == "INBOUND"
+        assert after["hs_call_disposition"] == "73a0d17f-1163-4015-bdd5-ec830791da20"
+        assert after["hs_activity_type"] == updated_type
+        assert after["hs_call_body"] in ("", None)
+        assert after["hs_call_duration"] == "0"
+        assert after["hs_call_title"] == before["hs_call_title"]
+        assert after["hs_timestamp"] == before["hs_timestamp"]
+    finally:
+        if call_id:
+            await live_context.fetch(f"{url}/{call_id}", method="DELETE")
+            archived = await live_context.fetch(f"{url}/{call_id}", params={"archived": "true"})
+            assert archived.data["archived"] is True
