@@ -354,10 +354,10 @@ def redact_secrets(message: str, credentials: Dict[str, Any]) -> str:
     with contextlib.suppress(Exception):  # best effort: the string may not parse
         password = _password(resolve_engine(credentials.get("database_type")), connection_string)
         secrets |= {password, quote(password, safe="")}
-    for secret in sorted(secrets, key=len, reverse=True):
-        if len(secret) >= 4:
-            message = message.replace(secret, "[redacted]")
-    return message
+    # Replace in one pass: a short password must not rewrite a replacement
+    # marker inserted for the full connection string or an encoded password.
+    patterns = [re.escape(secret) for secret in sorted(secrets, key=len, reverse=True) if secret]
+    return re.sub("|".join(patterns), "[redacted]", message) if patterns else message
 
 
 _CA_WITHOUT_ENCRYPTION = (
@@ -413,10 +413,10 @@ def postgres_connect_params(connection_string: str, ca_file: Optional[str] = Non
         raise ConnectionConfigError(f"Unsupported PostgreSQL connection parameter(s): {', '.join(unsupported)}")
     if not params.get("host") and not params.get("hostaddr"):
         raise ConnectionConfigError("The PostgreSQL connection string must include a host.")
-    # Encrypt unless the string opts out. A custom CA is always used to verify the
+    # Verify the certificate and hostname unless the string opts out. A custom CA is always used to verify the
     # server: modes that would skip verification become verify-ca, which is also
     # what libpq does for sslmode=require when a root certificate is present.
-    sslmode = params.setdefault("sslmode", "verify-full" if ca_file else "require")
+    sslmode = params.setdefault("sslmode", "verify-full")
     if ca_file and sslmode == "disable":
         raise ConnectionConfigError(_CA_WITHOUT_ENCRYPTION.format(setting="sslmode=disable"))
     if ca_file and sslmode in ("allow", "prefer", "require"):
@@ -555,9 +555,9 @@ def mysql_connect_params(connection_string: str, ca_file: Optional[str] = None) 
     except ValueError:
         raise ConnectionConfigError("The MySQL connection string has an invalid port.") from None
 
-    # Encrypt unless the string opts out. A custom CA is always used to verify the
+    # Verify the certificate and hostname unless the string opts out. A custom CA is always used to verify the
     # server: modes that would skip verification become VERIFY_CA.
-    ssl_mode = "VERIFY_IDENTITY" if ca_file else "REQUIRED"
+    ssl_mode = "VERIFY_IDENTITY"
     for key, value in parse_qsl(parts.query, keep_blank_values=True):
         if key.lower().replace("_", "-") not in ("ssl-mode", "sslmode"):
             # The key is not repeated: an unencoded ? in the password also ends up here.

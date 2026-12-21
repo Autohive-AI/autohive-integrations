@@ -5,7 +5,12 @@ These tests create, change and drop a table called autohive_sqldb_test, so only
 point them at disposable databases. tests/docker-compose.yml starts one of each:
 
     docker compose -f sql-database/tests/docker-compose.yml up -d
-    pytest sql-database/tests/test_sql_database_integration.py -m integration
+    pytest sql-database/tests/test_sql_database_integration.py -m "integration and not destructive"
+
+All current tests use destructive setup fixtures. Only against disposable
+databases, opt into them explicitly:
+
+    pytest sql-database/tests/test_sql_database_integration.py -m "integration and destructive"
 
 Each engine is skipped unless its SQL_DATABASE_TEST_* variable is set (see .env.example).
 """
@@ -463,6 +468,11 @@ def test_mysql_verifies_the_server_against_a_custom_ca(db):
     ca_path = os.environ.get("SQL_DATABASE_TEST_MYSQL_CA", "").strip()
     if database_type != "mysql" or connection_string.startswith("mariadb") or not ca_path:
         pytest.skip("needs SQL_DATABASE_TEST_MYSQL_CA (the MySQL container's ca.pem)")
+    # Test the secure default independently of the explicit REQUIRED mode used
+    # by the disposable database fixture with its auto-generated certificate.
+    connection_string = urlsplit(connection_string)._replace(query="").geturl()
+    with pytest.raises(db_engines.DATABASE_ERRORS):
+        db_engines.run_query(database_type, connection_string, "SELECT 1 AS a", None, 1, 10)
     with open(ca_path) as handle:
         ca_file = db_engines.ca_certificate_file(handle.read())
     verify_ca = connection_string + ("&" if "?" in connection_string else "?") + "ssl-mode=VERIFY_CA"

@@ -1,7 +1,7 @@
 {
     "name": "SQL Database",
     "display_name": "SQL Database",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "description": "Run read-only SQL queries and insert, update or delete statements against Microsoft SQL Server (including Azure SQL), PostgreSQL and MySQL/MariaDB databases.",
     "entry_point": "sql_database.py",
     "auth": {
@@ -21,7 +21,7 @@
                     "type": "string",
                     "format": "password",
                     "label": "Connection String",
-                    "help_text": "SQL Server: Server=tcp:host,1433;Database=db;User ID=user;Password=pass. PostgreSQL: postgresql://user:pass@host:5432/db. MySQL: mysql://user:pass@host:3306/db. Connections are encrypted by default. Use a read-only database login if this connection only needs to run queries.",
+                    "help_text": "SQL Server: Server=tcp:host,1433;Database=db;User ID=user;Password=pass. PostgreSQL: postgresql://user:pass@host:5432/db. MySQL: mysql://user:pass@host:3306/db. Connections verify the server certificate and host name by default. For a private CA, set CA Certificate. Use a read-only database login if this connection only needs to run queries.",
                     "minLength": 1,
                     "pattern": "\\S"
                 },

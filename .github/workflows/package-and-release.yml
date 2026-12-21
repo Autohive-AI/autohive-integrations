@@ -135,6 +135,19 @@ jobs:
           print(f"HiveUp 2 packages: {' '.join(v2_paths) or '(none)'}")
           print(f"HiveUp 3 packages: {' '.join(v3_paths) or '(none)'}")
           PY
+          # Older tooling silently ignores optional packaging policy files.
+          # Refuse a release until the v2 builder can honour declared exclusions.
+          python - "$RUNNER_TEMP/package-v2.txt" <<'PY'
+          import sys
+          from pathlib import Path
+
+          from hiveup import packaging
+
+          for integration in Path(sys.argv[1]).read_text().splitlines():
+              if (Path(integration) / ".hiveup-package.json").exists():
+                  if getattr(packaging, "PACKAGE_OPTIONS_FILE", None) != ".hiveup-package.json":
+                      raise SystemExit("Update HiveUp v2: this integration requires dependency exclusion support")
+          PY
           xargs --max-procs 4 --no-run-if-empty -I {} \
             hiveup package "{}" --output "dist/{}.zip" --skip-validate \
             < "$RUNNER_TEMP/package-v2.txt"

@@ -244,7 +244,7 @@ def test_postgres_accepts_url_and_sets_defaults():
 @pytest.mark.parametrize(
     "connection_string,ca_file,sslmode,sslrootcert",
     [
-        ("postgresql://u:p@h/db", None, "require", None),
+        ("postgresql://u:p@h/db", None, "verify-full", db_engines.certifi.where()),
         ("postgresql://u:p@h/db", CA_FILE, "verify-full", CA_FILE),
         ("postgresql://u:p@h/db?sslmode=verify-ca", CA_FILE, "verify-ca", CA_FILE),
         ("postgresql://u:p@h/db?sslmode=disable", None, "disable", None),
@@ -254,7 +254,7 @@ def test_postgres_accepts_url_and_sets_defaults():
         ("postgresql://u:p@h/db?sslmode=prefer", None, "prefer", None),
     ],
 )
-def test_postgres_encrypts_by_default(connection_string, ca_file, sslmode, sslrootcert):
+def test_postgres_verifies_by_default_and_honours_explicit_modes(connection_string, ca_file, sslmode, sslrootcert):
     params = db_engines.postgres_connect_params(connection_string, ca_file)
     assert params["sslmode"] == sslmode
     assert params.get("sslrootcert") == sslrootcert
@@ -310,7 +310,9 @@ def test_mysql_parses_url_with_encoded_password():
     assert params["database"] == "shop"
     assert params["local_infile"] is False
     assert params["client_flag"] & db_engines.CLIENT.FOUND_ROWS
-    assert params["ssl"].verify_mode == db_engines.ssl.CERT_NONE  # encrypted by default
+    assert params["ssl_ca"] == db_engines.certifi.where()
+    assert params["ssl_verify_cert"] is True
+    assert params["ssl_verify_identity"] is True
 
 
 @pytest.mark.parametrize(
@@ -421,7 +423,7 @@ def test_postgres_query_uses_read_only_transaction_and_never_commits():
         result = db_engines.run_query("postgresql", "postgresql://u:p@h/db", "SELECT id, name FROM t", None, 2, 10)
 
     assert connect.call_args.kwargs["host"] == "h"
-    assert connect.call_args.kwargs["sslmode"] == "require"
+    assert connect.call_args.kwargs["sslmode"] == "verify-full"
     assert conn.read_only is True
     session_sql, session_args = cursor.execute.call_args.args
     assert "statement_timeout" in session_sql and "intervalstyle" in session_sql and session_args == ["10000"]
@@ -990,3 +992,33 @@ def test_redact_secrets_tolerates_unparseable_settings():
         db_engines.redact_secrets("plain message", {"database_type": "oracle", "connection_string": ""})
         == "plain message"
     )
+
+
+@pytest.mark.parametrize("password", ["a", "ab", "abc", ".*", "@"])
+@pytest.mark.parametrize("database_type", ["postgresql", "mysql", "sqlserver"])
+def test_redact_secrets_removes_short_passwords_in_one_pass(database_type, password):
+    from urllib.parse import quote
+
+    encoded = quote(password, safe="")
+    connection_string = (
+        f"Server=h;User ID=u;Password={password}"
+        if database_type == "sqlserver"
+        else f"{database_type}://u:{encoded}@h/db"
+    )
+    credentials = {"database_type": database_type, "connection_string": connection_string}
+    assert db_engines.redact_secrets(f"{password}|{encoded}|{connection_string}", credentials) == (
+        "[redacted]|[redacted]|[redacted]"
+    )
+
+
+def test_redact_secrets_ignores_empty_passwords():
+    credentials = {"database_type": "mysql", "connection_string": "mysql://u@h/db"}
+    assert db_engines.redact_secrets("connection failed", credentials) == "connection failed"
+
+
+@pytest.mark.parametrize("scheme", ["mysql", "mariadb"])
+def test_mysql_public_ca_defaults_verify_server_identity(scheme):
+    params = db_engines.mysql_connect_params(f"{scheme}://u:p@h/db")
+    connection = pymysql.connect(**params, defer_connect=True)
+    assert connection.ctx.verify_mode == db_engines.ssl.CERT_REQUIRED
+    assert connection.ctx.check_hostname is True
