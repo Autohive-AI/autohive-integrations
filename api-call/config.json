@@ -1,6 +1,6 @@
 {
     "name": "api-call",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "description": "Generic API integration for making GET and POST requests to any API endpoint",
     "entry_point": "api_call.py",
     "actions": {
@@ -83,7 +83,7 @@
                         "description": "Request body data (can be object, string, or array)"
                     },
                     "json_body": {
-                        "type": "object",
+                        "type": ["object", "null"],
                         "description": "JSON request body (alternative to body field for JSON data)"
                     },
                     "params": {

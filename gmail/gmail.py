@@ -1,4 +1,4 @@
-from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandler, ActionResult, ActionError
+from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandler, ActionResult, ActionError, File
 
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional, Tuple
@@ -435,17 +435,13 @@ def create_email_message(body: str, files: list = None, is_html: bool = False) -
         for file_item in files:
             part = MIMEBase("application", "octet-stream")
 
-            # Decode base64 content. The input 'content' might be base64url encoded
-            # (e.g., if it came from a read_email action) and may lack padding.
-            # We use urlsafe_b64decode and ensure correct padding.
-            content_as_string = file_item["content"]
-
-            # Add necessary padding. len() on string is fine for calculating padding length.
-            padded_content_string = content_as_string + "=" * (-len(content_as_string) % 4)
-
-            # base64.urlsafe_b64decode can take an ASCII string or bytes.
-            # Encoding to 'ascii' bytes first is a robust practice.
-            file_binary_data = base64.urlsafe_b64decode(padded_content_string.encode("ascii"))
+            content = file_item["content"]
+            if isinstance(content, bytes):
+                file_binary_data = content
+            else:
+                # The standalone MIME helper also accepts legacy inline base64.
+                padded = content + "=" * (-len(content) % 4)
+                file_binary_data = base64.urlsafe_b64decode(padded.encode("ascii"))
             part.set_payload(file_binary_data)
 
             # Encode the payload in base64
@@ -492,9 +488,16 @@ def _normalize_addresses(value) -> str:
     return str(value)
 
 
+async def read_attachments(files: List[File]) -> list:
+    """Read SDK file inputs before assembling Gmail's whole RFC822 message."""
+    return [{"name": file.name, "contentType": file.content_type, "content": await file.read()} for file in files]
+
+
 def build_raw_email(
     inputs: Dict[str, Any],
     *,
+    body: str,
+    to: str | List[str] | None,
     extra_to: Optional[List[str]] = None,
     subject_override: Optional[str] = None,
     in_reply_to: Optional[str] = None,
@@ -507,9 +510,9 @@ def build_raw_email(
     headers stay consistent.
 
     Args:
-        inputs: Action input dict. Recognized keys: body, body_format, files,
-            from, to, cc, bcc, subject. ``to``/``cc``/``bcc`` may each be a
-            string or list of strings.
+        inputs: Action input dict for headers, formatting, and attachments.
+        body: The email body before appending the signature.
+        to: The To recipients as a string or list of strings.
         extra_to: Optional list of addresses to prepend to the To header
             (used by ReplyToThread to include the original sender).
         subject_override: Optional subject string that wins over
@@ -521,10 +524,7 @@ def build_raw_email(
     body_format = inputs.get("body_format", "text")
     is_html = body_format == "html"
     input_files = inputs.get("files", [])
-    # .get() not inputs["body"]: the sync check flags this per action, but this
-    # helper also serves create_draft, whose required list is empty, so a draft
-    # legitimately has no body.
-    body = append_signature(inputs.get("body", ""), inputs.get("signature", ""), is_html)
+    body = append_signature(body, inputs.get("signature", ""), is_html)
     message = create_email_message(body, input_files, is_html)
 
     # From — skip the "me" sentinel used by SendEmail
@@ -536,13 +536,11 @@ def build_raw_email(
     recipients: List[str] = []
     if extra_to:
         recipients.extend(extra_to)
-    # Same reason as body above: `to` is required on send_email but not on create_draft.
-    to_value = inputs.get("to")
-    if to_value:
-        if isinstance(to_value, list):
-            recipients.extend(to_value)
+    if to:
+        if isinstance(to, list):
+            recipients.extend(to)
         else:
-            recipients.append(to_value)
+            recipients.append(to)
     if recipients:
         message["to"] = ", ".join(recipients)
 
@@ -727,17 +725,8 @@ class GmailMessageParser:
                     padded_base64url_string = base64url_string + "=" * (-len(base64url_string) % 4)
                     # Decode from base64url (handles '-' and '_')
                     binary_data = base64.urlsafe_b64decode(padded_base64url_string)
-                    # Re-encode to standard base64 (uses '+' and '/', adds padding)
-                    standard_base64_bytes = base64.b64encode(binary_data)
-                    # Decode bytes to string for JSON output
-                    standard_base64_string = standard_base64_bytes.decode("utf-8")
-
                     files.append(
-                        {
-                            "name": filename,
-                            "contentType": payload.get("mimeType", "application/octet-stream"),
-                            "content": standard_base64_string,  # Store the standard base64 string
-                        }
+                        File.from_bytes(binary_data, filename, payload.get("mimeType", "application/octet-stream"))
                     )
                 except Exception as e:
                     print(f"Error retrieving or converting file {filename}: {e}")  # Updated log
@@ -879,11 +868,12 @@ class SendEmail(ActionHandler):
         """Send an email using Gmail API."""
 
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = "me"
 
             # Create the email message
-            message = {"raw": build_raw_email(inputs)}
+            message = {"raw": build_raw_email(inputs, body=inputs["body"], to=inputs["to"])}
 
             # Send the email using Gmail API
             request = service.users().messages().send(userId=user_id, body=message)
@@ -899,6 +889,7 @@ class SendEmail(ActionHandler):
 class ReplyToThread(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = inputs.get("user_id", "me")
             thread_id = inputs["thread_id"]
@@ -922,6 +913,8 @@ class ReplyToThread(ActionHandler):
             subject_override = f"Re: {original_subject}" if not original_subject.startswith("Re:") else original_subject
             raw = build_raw_email(
                 inputs,
+                body=inputs["body"],
+                to=inputs.get("to"),
                 extra_to=[original_from],
                 subject_override=subject_override,
                 in_reply_to=message_id_header,
@@ -949,8 +942,6 @@ class ReadInbox(ActionHandler):
             user_id = inputs["user_id"]
 
             # Build query based on scope
-            # .get() with a default rather than inputs["scope"]: the default is the
-            # documented behaviour and dropping it to satisfy the sync check would lose it.
             scope = inputs.get("scope", "all")
 
             if scope == "unread":
@@ -1284,6 +1275,7 @@ class ArchiveEmails(ActionHandler):
 class CreateDraft(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = inputs.get("user_id", "me")
 
@@ -1344,6 +1336,8 @@ class CreateDraft(ActionHandler):
                 draft_message = {
                     "raw": build_raw_email(
                         inputs,
+                        body=inputs.get("body", ""),
+                        to=inputs.get("to"),
                         in_reply_to=message_id_header,
                         references=combined_references,
                     ),
@@ -1351,7 +1345,7 @@ class CreateDraft(ActionHandler):
                 }
             else:
                 # Create a new draft (not a reply)
-                draft_message = {"raw": build_raw_email(inputs)}
+                draft_message = {"raw": build_raw_email(inputs, body=inputs.get("body", ""), to=inputs.get("to"))}
 
             # Create the draft using Gmail API
             draft_body = {"message": draft_message}
@@ -1379,6 +1373,7 @@ class CreateDraft(ActionHandler):
 class UpdateDraft(ActionHandler):
     async def execute(self, inputs: Dict[str, Any], context: ExecutionContext):
         try:
+            inputs = {**inputs, "files": await read_attachments(inputs.get("files", []))}
             service = build_gmail_service(context)
             user_id = inputs.get("user_id", "me")
             draft_id = inputs["draft_id"]
@@ -1408,6 +1403,8 @@ class UpdateDraft(ActionHandler):
             draft_message = {
                 "raw": build_raw_email(
                     inputs,
+                    body=inputs.get("body", ""),
+                    to=inputs.get("to"),
                     in_reply_to=message_id_header,
                     references=references,
                 )

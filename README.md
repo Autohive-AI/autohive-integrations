@@ -472,7 +472,7 @@ Manage WorkZappy projects, tasks, and comments from Autohive workflows. Look up 
 
 Use the [released SDK starter template](https://github.com/autohive-ai/integrations-sdk/tree/release/2.1.0/samples/template) for new integrations. Omit its standalone `pytest.ini` when copying it here so tests inherit this repository's shared fixtures and configuration.
 
-New integrations and explicit SDK upgrades should use `autohive-integrations-sdk~=2.1.0`. Existing integrations retain their own pins and behavior; updating this documentation does not upgrade them. SDK `master` tracks 3.x development, not the released 2.1.0 contract. Use the [canonical SDK skills](https://github.com/autohive-ai/integrations-sdk/tree/release/2.1.0/skills) for building, testing, reviewing, migrating, and upgrading integrations, and [CONTRIBUTING.md](CONTRIBUTING.md) for this repository's installed Python HiveUp workflow.
+New integrations and explicit SDK 2 upgrades should use `autohive-integrations-sdk~=2.1.0`. An explicitly scoped SDK 3 migration uses `autohive-integrations-sdk~=3.0.0rc1`, which also accepts final 3.0.x releases; see the [SDK 3 files guide](https://github.com/autohive-ai/integrations-sdk/blob/3.0.0rc1/docs/manual/files.md). Existing integrations retain their own pins and behavior; updating this documentation does not upgrade them. SDK `master` tracks 3.x development, not the released 2.1.0 contract. Use the [canonical SDK skills](https://github.com/autohive-ai/integrations-sdk/tree/release/2.1.0/skills) for building, testing, reviewing, migrating, and upgrading integrations, and [CONTRIBUTING.md](CONTRIBUTING.md) for this repository's installed Python HiveUp workflow.
 
 ## Testing
 

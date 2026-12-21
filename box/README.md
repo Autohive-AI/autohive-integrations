@@ -35,7 +35,7 @@ Upload a file to a Box folder.
 
 ## Requirements
 
-- `autohive-integrations-sdk~=2.0.0` (the existing pin in `requirements.txt`)
+- `autohive-integrations-sdk~=2.1.0` (the existing pin in `requirements.txt`)
 - `aiohttp` for binary downloads and multipart uploads
 
 ## API Info

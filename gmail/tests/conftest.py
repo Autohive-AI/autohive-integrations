@@ -1,4 +1,5 @@
 from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 import pytest
 
@@ -21,6 +22,6 @@ def mock_context():
     ctx.fetch = AsyncMock(name="fetch")
     ctx.auth = {
         "auth_type": "PlatformOauth2",
-        "credentials": {"access_token": "test_access_token"},  # nosec B105
+        "credentials": {"access_token": uuid4().hex},
     }
     return ctx

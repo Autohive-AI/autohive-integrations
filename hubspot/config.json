@@ -1,7 +1,7 @@
 {
   "name": "HubSpot",
   "display_name": "HubSpot CRM",
-  "version": "4.5.0",
+  "version": "4.6.0",
   "description": "HubSpot CRM integration for managing contacts, companies, deals, and support tickets with advanced pipeline analytics and UTC date handling",
   "entry_point": "hubspot.py",
   "auth": {
@@ -595,6 +595,24 @@
             "type": "string",
             "description": "HubSpot contact ID to associate with the call.",
             "pattern": "^[0-9]+$"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "INBOUND",
+              "OUTBOUND"
+            ],
+            "description": "Call direction."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "HubSpot call outcome internal ID (hs_call_disposition), not its display label.",
+            "minLength": 1
+          },
+          "call_type": {
+            "type": "string",
+            "description": "Internal option value for this account’s hs_activity_type call property, not its display label.",
+            "minLength": 1
           }
         },
         "required": [
@@ -7824,6 +7842,84 @@
         },
         "required": [
           "record"
+        ]
+      }
+    },
+    "update_call": {
+      "display_name": "Update Call",
+      "description": "Update an existing logged call. Supply at least one field; omitted fields remain unchanged.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "call_id": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "HubSpot CRM call record ID."
+          },
+          "title": {
+            "type": "string",
+            "description": "Call title.",
+            "minLength": 1
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Time of the call. UTC ISO 8601 or Unix milliseconds as a string.",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "description": "Call notes. Use an empty string to clear."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Call duration in milliseconds."
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "HubSpot owner ID.",
+            "pattern": "^[0-9]+$"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "INBOUND",
+              "OUTBOUND"
+            ],
+            "description": "Call direction."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "HubSpot call outcome internal ID (hs_call_disposition), not its display label.",
+            "minLength": 1
+          },
+          "call_type": {
+            "type": "string",
+            "description": "Internal option value for this account’s hs_activity_type call property, not its display label.",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "call_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "call": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "required": [
+          "call"
         ]
       }
     }
