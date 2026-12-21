@@ -126,6 +126,7 @@ async def test_invalid_response(mock_context, core_request, name, inputs):
     [
         ("list_jobs", JOBS, 200, {}, 3),
         ("list_equipment", MODIFIED, 200, {"X-TOTAL-PAGES": "1"}, None),
+        ("list_equipment", {"location_id": ID}, 200, {"X-TOTAL-PAGES": "2"}, 2),
         ("list_inspections", MODIFIED, 200, {"x-total-pages": "2"}, 2),
         ("list_service_records", MODIFIED, 200, {"X-Total-Pages": "unknown"}, 2),
         ("run_report", REPORT, 12, {}, 4),
@@ -138,10 +139,18 @@ async def test_pagination(mock_context, core_request, name, inputs, count, heade
     assert result.result.data["next_page"] == expected
 
 
+@pytest.mark.parametrize("inputs", [{}, {"page": 2}])
+async def test_equipment_requires_a_filter(mock_context, core_request, inputs):
+    result = await core_inspection.execute_action("list_equipment", inputs, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    assert "location_id" in result.result.message
+    assert "modified_since" in result.result.message
+    core_request.assert_not_awaited()
+
+
 @pytest.mark.parametrize(
     "name,inputs",
     [
-        ("list_equipment", {}),
         ("list_inspections", {}),
         ("list_service_records", {}),
         ("list_jobs", {}),

@@ -34,6 +34,8 @@ class GetClientLocation(ActionHandler):
 @core_inspection.action("list_equipment")
 class ListEquipment(ActionHandler):
     async def execute(self, inputs: Fields, context: ExecutionContext) -> Result:
+        if not inputs.get("location_id") and not inputs.get("modified_since"):
+            return ActionError(message="Supply location_id, modified_since or both to list equipment.")
         page = int(inputs.get("page", 1))
         params = {"locationId": inputs.get("location_id"), "modifiedDt": inputs.get("modified_since"), "pageNo": page}
         return await records(context, "/Equipment", many=True, params=params, page=page)

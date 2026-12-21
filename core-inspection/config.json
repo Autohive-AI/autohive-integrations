@@ -153,19 +153,7 @@
           }
         },
         "required": [],
-        "additionalProperties": false,
-        "anyOf": [
-          {
-            "required": [
-              "location_id"
-            ]
-          },
-          {
-            "required": [
-              "modified_since"
-            ]
-          }
-        ]
+        "additionalProperties": false
       },
       "output_schema": {
         "type": "object",
