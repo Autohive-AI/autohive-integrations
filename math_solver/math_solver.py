@@ -121,7 +121,7 @@ class SymPyMathSolver:
             raise ValueError("Unsupported mathematical syntax")
 
         try:
-            tree = ast.parse(expression_str, mode="eval")
+            tree = ast.parse(expression_str.strip(), mode="eval")
             if sum(1 for _ in ast.walk(tree)) > 512:
                 raise ValueError("Expression is too large")
             return visit(tree.body)
