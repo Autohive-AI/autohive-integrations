@@ -77,6 +77,24 @@ async def run_action(action, inputs):
         ("linear_algebra", {"matrix_data": '[[" 1 ",2],[3,4]]', "operation": "determinant"}, "-2"),
         ("linear_algebra", {"matrix_data": "Matrix([[1,2],[3,4]])", "operation": "determinant"}, "-2"),
         ("geometry", {"shape": "circle", "problem_type": "area", "parameters": {"radius": "sqrt(4)"}}, "4*pi"),
+        ("algebra", {"expression": "a**2-4", "operation": "solve", "variables": ["a"]}, "[-2, 2]"),
+        ("algebra", {"expression": "n+1", "operation": "substitute", "variables": ["n=2"]}, "3"),
+        ("algebra", {"expression": "2", "operation": "substitute", "variables": ["x=1"]}, "2"),
+        ("calculus", {"expression": "a**2", "operation": "derivative", "variable": "a"}, "2*a"),
+        ("calculus", {"expression": "diff(y,x)-y", "operation": "differential_equation"}, "Eq(y(x), C1*exp(x))"),
+        ("calculus", {"expression": "diff(y(x),x)-y(x)", "operation": "differential_equation"}, "Eq(y(x), C1*exp(x))"),
+        (
+            "geometry",
+            {"shape": "triangle", "problem_type": "area", "parameters": {"vertices": [[0, 0], [0, 4], [3, 0]]}},
+            "6",
+        ),
+        ("geometry", {"shape": "rectangle", "problem_type": "area", "parameters": {"width": 3, "height": 4}}, "12"),
+        ("geometry", {"shape": "line", "problem_type": "distance", "parameters": {"points": [[1, 1], [1, 1]]}}, "0"),
+        (
+            "probability",
+            {"operation": "expected_value", "data": '{"values":[10,20],"probabilities":[0.5,0.5]}'},
+            "15.0",
+        ),
         ("statistics", {"operation": "mean", "data": "[1,2,3]"}, "2.0"),
         ("probability", {"operation": "simple", "data": '{"favorable": 1, "total": 2}'}, "0.5"),
     ],
@@ -146,3 +164,35 @@ async def test_injection_has_no_side_effects(action, tmp_path):
 def test_rejects_object_values():
     with pytest.raises(ValueError):
         SymPyMathSolver().parse_values({"unexpected": 1})
+
+
+@pytest.mark.parametrize(
+    ("action", "inputs", "message"),
+    [
+        (
+            "geometry",
+            {"shape": "circle", "problem_type": "perimeter", "parameters": {"radius": -2}},
+            "radius must be positive",
+        ),
+        (
+            "geometry",
+            {"shape": "triangle", "problem_type": "area", "parameters": {"sides": [1, 1, 3]}},
+            "triangle inequality",
+        ),
+        ("probability", {"operation": "simple", "data": '{"favorable":5,"total":2}'}, "Outcome counts"),
+        (
+            "probability",
+            {"operation": "expected_value", "data": '{"values":[10,20],"probabilities":[1]}'},
+            "equal, nonzero number",
+        ),
+        (
+            "probability",
+            {"operation": "expected_value", "data": '{"values":[10,20],"probabilities":[1,1]}'},
+            "sum to one",
+        ),
+    ],
+)
+async def test_invalid_math_models_return_errors(action, inputs, message):
+    result = (await run_action(action, inputs))["result"]
+    assert result.startswith("Error:")
+    assert message in result

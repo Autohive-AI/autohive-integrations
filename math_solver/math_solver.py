@@ -18,6 +18,7 @@ from autohive_integrations_sdk import Integration, ExecutionContext, ActionHandl
 from typing import Dict, Any
 import sympy as sp
 import json
+from math import isclose
 import ast
 import operator
 import re as regex
@@ -35,19 +36,21 @@ class SymPyMathSolver:
 
     def __init__(self):
         """Initialize commonly used mathematical symbols."""
-        self.x, self.y, self.z, self.t = symbols("x y z t")
-        self.n = Symbol("n", integer=True)
+        self.variables = {name: Symbol(name) for name in ("x", "y", "z", "t")}
+        self.variables["n"] = Symbol("n", integer=True)
 
-    def safe_eval(self, expression_str):
+    def symbol_for(self, name):
+        """Resolve one plain variable name consistently throughout an operation."""
+        if not regex.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+            raise ValueError(f"Invalid variable name: {name!r}")
+        return self.variables.setdefault(name, Symbol(name))
+
+    def safe_eval(self, expression_str, *, dependent=None):
         """Interpret an allowlisted math AST without executing Python or parsing strings in SymPy."""
         if not isinstance(expression_str, str) or len(expression_str) > 4096:
             raise ValueError("Invalid expression: expected at most 4096 characters")
         namespace = {
-            "x": self.x,
-            "y": self.y,
-            "z": self.z,
-            "t": self.t,
-            "n": self.n,
+            **self.variables,
             "pi": sp.pi,
             "E": sp.E,
             "I": sp.I,
@@ -73,6 +76,14 @@ class SymPyMathSolver:
             "apart": sp.apart,
             "together": sp.together,
         }
+        if dependent is not None:
+            function, variable = dependent
+            name = function.__name__
+            if name == str(variable) or name in functions or name in {"pi", "E", "I", "oo", "symbols"}:
+                raise ValueError("Dependent function name conflicts with a built-in or independent variable")
+            namespace[name] = function(variable)
+            functions[name] = function
+
         operators = {
             ast.Add: operator.add,
             ast.Sub: operator.sub,
@@ -114,7 +125,8 @@ class SymPyMathSolver:
                     if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                         names = arg.value.replace(",", " ").split()
                         if names and all(regex.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name) for name in names):
-                            return sp.symbols(arg.value)
+                            parsed = tuple(self.symbol_for(name) for name in names)
+                            return parsed[0] if len(parsed) == 1 else parsed
                     raise ValueError("symbols requires plain symbol names")
                 if node.func.id in functions:
                     return functions[node.func.id](*(visit(arg, depth + 1) for arg in node.args))
@@ -164,13 +176,18 @@ class Algebra(ActionHandler):
         variables = inputs.get("variables", [])
 
         try:
-            # Parse and evaluate the mathematical expression
+            # Register the caller's variables before interpreting occurrences in the expression.
+            if operation == "solve":
+                vars_symbols = [solver.symbol_for(var) for var in variables]
+            elif operation == "substitute":
+                for substitution in variables:
+                    if "=" in substitution:
+                        solver.symbol_for(substitution.split("=", 1)[0].strip())
             expr = solver.safe_eval(expression_str)
 
             # Perform the requested algebraic operation
             if operation == "solve":
                 if variables:
-                    vars_symbols = [symbols(var) for var in variables]
                     result = solve(expr, vars_symbols)
                     steps = f"Solving equation {expr} for variables {variables}"
                 else:
@@ -192,7 +209,7 @@ class Algebra(ActionHandler):
                 for var_val in variables:
                     if "=" in var_val:
                         var, val = var_val.split("=", 1)
-                        subs_dict[symbols(var.strip())] = solver.safe_eval(val.strip())
+                        subs_dict[solver.symbol_for(var.strip())] = solver.safe_eval(val.strip())
                 result = expr.subs(subs_dict)
                 steps = f"Substituting {subs_dict} into expression {expr} gives {result}"
             else:
@@ -241,9 +258,14 @@ class Calculus(ActionHandler):
         parameters = inputs.get("parameters", {})
 
         try:
-            # Parse expression and variable
-            expr = solver.safe_eval(expression_str)
-            var_symbol = symbols(variable)
+            var_symbol = solver.symbol_for(variable)
+            if operation == "differential_equation":
+                function_name = parameters.get("function", "y")
+                solver.symbol_for(function_name)
+                func = Function(function_name)
+                expr = solver.safe_eval(expression_str, dependent=(func, var_symbol))
+            else:
+                expr = solver.safe_eval(expression_str)
 
             # Perform the requested calculus operation
             if operation == "derivative":
@@ -270,11 +292,8 @@ class Calculus(ActionHandler):
                 result = series(expr, var_symbol, point, order)
                 steps = f"Taylor series expansion around {variable}={point} up to order {order}"
             elif operation == "differential_equation":
-                # Solve ordinary differential equations
-                func = Function(parameters.get("function", "y"))
-                ode = solver.safe_eval(expression_str.replace("y", f"{func}({variable})"))
-                result = dsolve(ode, func(var_symbol))
-                steps = f"Solving differential equation: {ode}"
+                result = dsolve(expr, func(var_symbol))
+                steps = f"Solving differential equation: {expr}"
             else:
                 raise ValueError(f"Unknown calculus operation: {operation}")
 
@@ -371,6 +390,15 @@ class LinearAlgebra(ActionHandler):
             )
 
 
+def _positive_dimension(value, label):
+    """Check known dimensions while allowing unresolved symbolic expressions."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = sp.S(value)
+    if not isinstance(value, sp.Expr) or value.is_real is False or value.is_nonpositive is True:
+        raise ValueError(f"{label} must be positive and real")
+    return value
+
+
 @math_solver.action("geometry")
 class Geometry(ActionHandler):
     """
@@ -398,10 +426,19 @@ class Geometry(ActionHandler):
 
         try:
             parameters = {key: SymPyMathSolver().parse_values(value) for key, value in parameters.items()}
-            # Calculate based on shape and problem type
+            supported = {
+                "circle": ("area", "perimeter"),
+                "triangle": ("area", "perimeter"),
+                "rectangle": ("area", "perimeter"),
+                "sphere": ("area", "volume"),
+                "line": ("distance",),
+            }
+            if problem_type not in supported.get(shape, ()):
+                raise ValueError(f"Unsupported calculation: {problem_type} for {shape}")
+
             if shape == "circle":
                 if "radius" in parameters:
-                    r = parameters["radius"]
+                    r = _positive_dimension(parameters["radius"], "radius")
                     if problem_type == "area":
                         result = pi * r**2
                         steps = f"Computing area of circle with radius {r} using formula A = πr²"
@@ -424,14 +461,16 @@ class Geometry(ActionHandler):
                     vertices = [Point(v) for v in parameters["vertices"]]
                     triangle = Triangle(*vertices)
                     if problem_type == "area":
-                        result = triangle.area
+                        result = abs(triangle.area)
                         steps = f"Computing area of triangle with vertices {parameters['vertices']} using coordinate geometry"  # noqa: E501
                     elif problem_type == "perimeter":
                         result = triangle.perimeter
                         steps = f"Computing perimeter of triangle with vertices {parameters['vertices']}"
                 elif "sides" in parameters:
                     # Calculate using Heron's formula
-                    a, b, c = parameters["sides"]
+                    a, b, c = (_positive_dimension(side, "side") for side in parameters["sides"])
+                    if any((x + y - z).is_nonpositive is True for x, y, z in ((a, b, c), (b, c, a), (c, a, b))):
+                        raise ValueError("Triangle sides must satisfy the triangle inequality")
                     s = (a + b + c) / 2
                     if problem_type == "area":
                         result = sqrt(s * (s - a) * (s - b) * (s - c))
@@ -441,8 +480,12 @@ class Geometry(ActionHandler):
                         steps = f"Computing perimeter by summing sides: {a} + {b} + {c}"
 
             elif shape == "rectangle":
-                length = parameters.get("length", parameters.get("width", 1))
-                width = parameters.get("width", parameters.get("height", 1))
+                if "length" in parameters:
+                    length, width = parameters["length"], parameters.get("width", parameters.get("height", 1))
+                else:
+                    length, width = parameters.get("width", 1), parameters.get("height", 1)
+                length = _positive_dimension(length, "length")
+                width = _positive_dimension(width, "width")
                 if problem_type == "area":
                     result = length * width
                     steps = (
@@ -453,7 +496,7 @@ class Geometry(ActionHandler):
                     steps = f"Computing perimeter of rectangle with length {length} and width {width} using formula P = 2(l + w)"  # noqa: E501
 
             elif shape == "sphere":
-                r = parameters.get("radius", 1)
+                r = _positive_dimension(parameters.get("radius", 1), "radius")
                 if problem_type == "volume":
                     result = 4 * pi * r**3 / 3
                     steps = f"Computing volume of sphere with radius {r} using formula V = (4/3)πr³"
@@ -464,13 +507,9 @@ class Geometry(ActionHandler):
             elif shape == "line":
                 if "points" in parameters:
                     p1, p2 = [Point(p) for p in parameters["points"]]
-                    Line(p1, p2)
                     if problem_type == "distance":
                         result = p1.distance(p2)
                         steps = f"Computing distance between points {parameters['points'][0]} and {parameters['points'][1]} using distance formula"  # noqa: E501
-
-            else:
-                raise ValueError(f"Unsupported shape: {shape}")
 
             latex_result = latex(result)
             diagram = f"{shape.title()} with {problem_type}: {result}"
@@ -591,7 +630,15 @@ class Probability(ActionHandler):
                 # Calculate simple probability
                 prob_data = json.loads(data)
                 if "favorable" in prob_data and "total" in prob_data:
-                    result = prob_data["favorable"] / prob_data["total"]
+                    favorable, total = prob_data["favorable"], prob_data["total"]
+                    if (
+                        type(favorable) is not int
+                        or type(total) is not int
+                        or not 0 <= favorable <= total
+                        or total == 0
+                    ):
+                        raise ValueError("Outcome counts must be integers with 0 <= favorable <= total and total > 0")
+                    result = favorable / total
                     explanation = f"Probability = {prob_data['favorable']}/{prob_data['total']}"
                     steps = f"Computing simple probability: P(event) = favorable outcomes / total outcomes = {prob_data['favorable']} / {prob_data['total']} = {result}"  # noqa: E501
                 else:
@@ -622,7 +669,13 @@ class Probability(ActionHandler):
                 if "values" in prob_data and "probabilities" in prob_data:
                     values = prob_data["values"]
                     probabilities = prob_data["probabilities"]
-                    result = sum(v * p for v, p in zip(values, probabilities))
+                    if not values or len(values) != len(probabilities):
+                        raise ValueError("Provide an equal, nonzero number of values and probabilities")
+                    if any(type(p) not in (int, float) or not 0 <= p <= 1 for p in probabilities):
+                        raise ValueError("Each probability must be between zero and one")
+                    if not isclose(sum(probabilities), 1.0, rel_tol=0, abs_tol=1e-9):
+                        raise ValueError("Probabilities must sum to one")
+                    result = sum(v * p for v, p in zip(values, probabilities, strict=True))
                     explanation = f"Expected value from {len(values)} outcomes"
                     calculation_steps = " + ".join([f"({v} × {p})" for v, p in zip(values, probabilities)])
                     steps = f"Computing expected value: E(X) = Σ(value × probability) = {calculation_steps} = {result}"  # noqa: E501

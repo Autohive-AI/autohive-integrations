@@ -23,18 +23,16 @@ required. Computation runs locally using SymPy.
 | Action | Implemented operations | Main inputs |
 | --- | --- | --- |
 | `algebra` | solve, simplify, expand, factor, substitute | `expression`, `operation`, optional `variables` |
-| `calculus` | derivative, integral, limit, series; legacy differential-equation path | `expression`, `operation`, optional `variable`, `parameters` |
+| `calculus` | derivative, integral, limit, series, ordinary differential equations | `expression`, `operation`, optional `variable`, `parameters` |
 | `linear_algebra` | determinant, inverse, eigenvalues, eigenvectors, transpose, multiply, solve_system | `matrix_data`, `operation`, optional `second_matrix` |
 | `geometry` | circle/rectangle/triangle area and perimeter, sphere area and volume, distance between line points | `shape`, `problem_type`, `parameters` |
 | `statistics` | mean, median, population variance, population standard deviation | `operation`, `data` as a JSON array string |
 | `probability` | simple probability, normal/binomial distribution descriptions, expected value | `operation`, `data` as a JSON object string, optional `distribution_type` |
 | `sympy` | Disabled; returns a migration message without executing input | `python_code`, optional `problem_description` |
 
-The legacy config also lists options not implemented by the handlers, including
-correlation, additional geometry shapes/operations, and additional probability
-distributions. These are preserved during migration and should not be relied on.
-The differential-equation path has limited expression support and is not covered
-by the migrated tests.
+For an ordinary differential equation, pass an expression equal to zero, such as
+`diff(y(x),x)-y(x)`, and set `parameters.function` to the dependent function name
+(default `y`). The input schema lists the supported shapes and operations.
 
 `algebra` substitutions use entries such as `"x=2"` in `variables`. Matrices may
 be JSON strings such as `"[[1,2],[3,4]]"` or `Matrix(...)` expressions.
