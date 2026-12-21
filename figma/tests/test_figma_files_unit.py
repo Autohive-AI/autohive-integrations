@@ -113,7 +113,7 @@ async def test_export_query_and_partial_render(mock_context):
 @pytest.mark.parametrize(
     "action,inputs",
     [
-        ("get_file", {"file_key": "https://www.figma.com/design/AbC123/Test"}),
+        ("get_file", {"file_key": "https://example.com/design/AbC123/Test"}),
         ("get_file", {"file_key": "AbC123", "depth": 0}),
         ("get_file_nodes", {"file_key": "AbC123", "ids": []}),
         ("get_file_nodes", {"file_key": "AbC123", "ids": ["1:2,3:4"]}),

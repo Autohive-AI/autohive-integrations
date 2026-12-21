@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from autohive_integrations_sdk import ExecutionContext, HTTPError
+
 from figma.figma import figma
 from figma.tests import test_figma_integration as live_tests
 
@@ -14,7 +16,8 @@ pytestmark = pytest.mark.unit
 class CommentTransport:
     """Small transport fake to exercise the live harness without credentials or network."""
 
-    def __init__(self, failed_delete=None):
+    def __init__(self, failed_delete=None, read_status=200):
+        self.read_status = read_status
         self.comments = {}
         self.deleted = []
         self.failed_delete = failed_delete
@@ -27,13 +30,16 @@ class CommentTransport:
     async def __aexit__(self, *args):
         return False
 
+    async def close(self):
+        pass
+
     def request(self, method, url, **kwargs):
         self.last_headers = kwargs["headers"]
         status = 200
         if method == "POST":
             comment_id = str(self.next_id)
             self.next_id += 1
-            body = kwargs["json"]
+            body = json.loads(kwargs["data"])
             data = {"id": comment_id, "message": body["message"], "parent_id": body.get("comment_id", "")}
             self.comments[comment_id] = data
         elif method == "DELETE":
@@ -45,8 +51,10 @@ class CommentTransport:
                 self.comments.pop(comment_id, None)
                 data = None
         else:
+            status = self.read_status
             data = {"comments": list(self.comments.values())}
-        response = MagicMock(status=status, headers={})
+        response = MagicMock(status=status, ok=status < 400, headers={"Content-Type": "application/json"})
+        response.json = AsyncMock(return_value=data)
         response.text = AsyncMock(return_value=json.dumps(data) if data is not None else "")
         manager = MagicMock()
         manager.__aenter__ = AsyncMock(return_value=response)
@@ -157,3 +165,18 @@ def test_version_pagination_preserves_timestamp_cursor():
         "secondary_column": "default",
         "secondary_after": "123",
     }
+
+
+@pytest.mark.parametrize("status", [401, 403, 429, 500])
+async def test_live_harness_preserves_sdk_http_errors(monkeypatch, status):
+    transport = CommentTransport(read_status=status)
+    generator, _ = harness(monkeypatch, transport, enabled=False)
+    context = await anext(generator)
+    try:
+        assert isinstance(context, ExecutionContext)
+        with pytest.raises(HTTPError) as error:
+            await context.fetch("https://api.figma.com/v1/files/TestFile/comments")
+        assert error.value.status == status
+        assert error.value.headers["Content-Type"] == "application/json"
+    finally:
+        await generator.aclose()

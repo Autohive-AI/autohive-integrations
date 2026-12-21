@@ -1,13 +1,16 @@
 """Figma REST API integration: files, images, comments and libraries."""
 
+import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from autohive_integrations_sdk import (
     ActionError,
     ActionHandler,
     ActionResult,
+    ConnectedAccountHandler,
+    ConnectedAccountInfo,
     ExecutionContext,
     HTTPError,
     Integration,
@@ -15,6 +18,39 @@ from autohive_integrations_sdk import (
 
 figma = Integration.load(str(Path(__file__).with_name("config.json")))
 BASE_URL = "https://api.figma.com/v1"
+
+
+def _file_key(value: str) -> str:
+    """Resolve validated Figma links locally; never fetch a user-supplied URL."""
+    if value.startswith("https://"):
+        parts = urlsplit(value).path.strip("/").split("/")
+        # Branch links retain the main key before /branch/<branch key>.
+        if len(parts) >= 4 and parts[2] == "branch":
+            return quote(parts[3], safe="")
+        return quote(parts[1], safe="")
+    return quote(value, safe="")
+
+
+def _node_ids(values: list[str]) -> str:
+    """Figma selection links use a hyphen where the REST API uses a colon."""
+    return ",".join(value.replace("-", ":") if re.fullmatch(r"\d+-\d+", value) else value for value in values)
+
+
+@figma.connected_account()
+class FigmaConnectedAccountHandler(ConnectedAccountHandler):
+    """Display the identity used to authorize this connection."""
+
+    async def get_account_info(self, context: ExecutionContext) -> ConnectedAccountInfo:
+        result = await _request(context, "/me")
+        if isinstance(result, ActionError):
+            return ConnectedAccountInfo()
+        user = result.data
+        return ConnectedAccountInfo(
+            user_id=str(user["id"]) if user.get("id") is not None else None,
+            email=user.get("email"),
+            username=user.get("handle"),
+            avatar_url=user.get("img_url"),
+        )
 
 
 def _http_error(status: int, headers: dict[str, str]) -> ActionError:
@@ -82,7 +118,7 @@ class GetFileAction(ActionHandler):
     """Read a file document and its metadata."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         params = {}
         if "version" in inputs:
             params["version"] = inputs.get("version")
@@ -93,7 +129,7 @@ class GetFileAction(ActionHandler):
         if "plugin_data" in inputs:
             params["plugin_data"] = inputs.get("plugin_data")
         if "ids" in inputs:
-            params["ids"] = ",".join(inputs.get("ids"))
+            params["ids"] = _node_ids(inputs.get("ids", []))
         if "branch_data" in inputs:
             params["branch_data"] = str(inputs.get("branch_data")).lower()
         return await _request(context, f"/files/{file_key}", params=params)
@@ -104,10 +140,10 @@ class GetFileNodesAction(ActionHandler):
     """Read selected nodes; missing nodes may have null values."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         params = {}
         if "ids" in inputs:
-            params["ids"] = ",".join(inputs["ids"])
+            params["ids"] = _node_ids(inputs["ids"])
         if "version" in inputs:
             params["version"] = inputs.get("version")
         if "depth" in inputs:
@@ -124,7 +160,7 @@ class GetFileMetadataAction(ActionHandler):
     """Read file metadata without the full document."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         return await _request(context, f"/files/{file_key}/meta")
 
 
@@ -133,10 +169,10 @@ class ExportImagesAction(ActionHandler):
     """Render nodes as temporary image URLs; no binary download."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         params = {}
         if "ids" in inputs:
-            params["ids"] = ",".join(inputs["ids"])
+            params["ids"] = _node_ids(inputs["ids"])
         if "version" in inputs:
             params["version"] = inputs.get("version")
         if "format" in inputs:
@@ -163,7 +199,7 @@ class GetImageFillsAction(ActionHandler):
     """Get temporary URLs for image fills used in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         result = await _request(context, f"/files/{file_key}/images")
         if isinstance(result, ActionError):
             return result
@@ -183,7 +219,7 @@ class ListCommentsAction(ActionHandler):
     """List file comments and replies."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         params = {}
         if "as_md" in inputs:
             params["as_md"] = str(inputs.get("as_md")).lower()
@@ -195,7 +231,7 @@ class CreateCommentAction(ActionHandler):
     """Post a comment or reply to a root comment."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         body = {}
         if "message" in inputs:
             body["message"] = inputs["message"]
@@ -211,7 +247,7 @@ class DeleteCommentAction(ActionHandler):
     """Delete a comment authored by the token owner."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         comment_id = quote(inputs["comment_id"], safe="")
         return await _request(context, f"/files/{file_key}/comments/{comment_id}", method="DELETE")
 
@@ -221,7 +257,7 @@ class ListFileVersionsAction(ActionHandler):
     """List one page of file versions; pagination links are preserved."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         params = {}
         if "page_size" in inputs:
             params["page_size"] = inputs.get("page_size")
@@ -245,7 +281,7 @@ class ListFileComponentsAction(ActionHandler):
     """List published components in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         return await _request(context, f"/files/{file_key}/components")
 
 
@@ -279,7 +315,7 @@ class ListFileComponentSetsAction(ActionHandler):
     """List published component sets in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         return await _request(context, f"/files/{file_key}/component_sets")
 
 
@@ -313,7 +349,7 @@ class ListFileStylesAction(ActionHandler):
     """List published styles in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = quote(inputs["file_key"], safe="")
+        file_key = _file_key(inputs["file_key"])
         return await _request(context, f"/files/{file_key}/styles")
 
 

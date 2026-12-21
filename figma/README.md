@@ -4,7 +4,7 @@ Figma REST API integration for Autohive, using SDK 2.1. Includes 19 actions for 
 
 ## Authentication
 
-Choose **Connect** in Autohive and sign in with Figma. This integration uses the platform-owned **Figma** OAuth provider. The SDK sends the connected account's access token as `Authorization: Bearer ...`; users do not need to paste personal access tokens.
+Choose **Connect** in Autohive and sign in with Figma. This integration uses the platform-owned **Figma** OAuth provider. The SDK sends the connected account's access token as `Authorization: Bearer ...`; users do not need to paste personal access tokens. The connection displays the Figma user’s email, handle and avatar, using the existing `current_user:read` scope.
 
 The provider must reference a valid, published Figma OAuth application available to public users. The app owner must enable the nine scopes listed in the action table, register Autohive's exact callback URL, and store the matching client secret in AWS Parameter Store. A missing or deleted client ID cannot be repaired by changing scopes or token URLs.
 
@@ -44,12 +44,12 @@ Inputs marked required must be supplied. Other inputs are optional. Responses pr
 
 ## Usage and pagination
 
-A URL such as `https://www.figma.com/design/AbC123/Example?node-id=1-2` has file key `AbC123`. Pass node IDs in API form, such as `1:2`, in the `ids` array. Asset `key` values are published component/style keys, not node IDs. Team IDs come from their corresponding browser URLs.
+All file-based actions accept either a file key or a full HTTPS Figma URL in `file_key`. Paste a Design, legacy File, FigJam Board, Slides or Prototype link directly; branch links resolve to the branch key. For example, `https://www.figma.com/design/AbC123/Example?node-id=1-2` resolves to `AbC123`. The integration extracts the key locally and sends credentials only to the fixed Figma API host. Node IDs in `ids` accept both API form (`1:2`) and copied-link form (`1-2`). A URL’s selection query does not override explicit action inputs; supply `ids` for node reads and exports. Asset `key` values are published component/style keys, not node IDs. Team IDs come from their corresponding browser URLs.
 
 Example inputs:
 
 ```json
-{"file_key": "AbC123", "depth": 2}
+{"file_key": "https://www.figma.com/design/AbC123/Example", "depth": 2}
 ```
 
 ```json
@@ -72,7 +72,7 @@ Published component/style endpoints return published assets, which may be empty 
 
 - Base URL: `https://api.figma.com/v1`.
 - [REST API reference](https://developers.figma.com/docs/rest-api/), [personal access tokens](https://developers.figma.com/docs/rest-api/personal-access-tokens/), [scopes](https://developers.figma.com/docs/rest-api/scopes/).
-- [Rate limits](https://developers.figma.com/docs/rest-api/rate-limits/) vary by endpoint, seat, and resource plan. SDK HTTP retry handling applies; HTTP 429 errors should be retried according to `Retry-After`, rather than immediately repeating requests.
+- [Rate limits](https://developers.figma.com/docs/rest-api/rate-limits/) vary by endpoint, seat, and resource plan. HTTP 429 returns an action error with `Retry-After` when supplied; SDK 2.1 does not automatically retry rate-limit errors. Wait for that delay before retrying.
 - 401/403: check the OAuth connection, scopes, and the user's access to the team/file. 404: verify the file key, team ID, or published asset key.
 - Use `depth`, `ids`, and metadata-only reads to avoid unnecessarily large documents.
 - Expected API failures return `ActionError`; invalid inputs are rejected by the SDK before making a request. Unexpected infrastructure exceptions follow SDK error handling.
@@ -81,12 +81,13 @@ Published component/style endpoints return published assets, which may be empty 
 
 From the repository root, with Python 3.13+ and an activated virtual environment:
 
-```powershell
-python -m pip install -r figma/requirements.txt -r requirements-test.txt
-python ../autohive-integrations-tooling/scripts/validate_integration.py figma
-python ../autohive-integrations-tooling/scripts/check_code.py figma
-python -m pytest figma/ -v
+```bash
+hiveup --version
+hiveup validate --base-ref origin/master figma
+hiveup test figma
 ```
+
+Fetch the PR target ref before validation. Install the Python HiveUp CLI from a local Tooling build as described in the repository’s CONTRIBUTING.md.
 
 Unit tests mock SDK `FetchResponse` objects and require no credentials.
 
@@ -94,7 +95,7 @@ Unit tests mock SDK `FetchResponse` objects and require no credentials.
 
 The active live suite covers all **17 read-only actions**. Live tests for **Create Comment** and **Delete Comment** are temporarily skipped following internal discussion and agreement. Their separate destructive lifecycle test is retained with an unconditional pytest skip marker; setting the destructive opt-in does not override this skip. Mocked unit coverage for both write actions remains active, and the actions remain available in the integration (19 actions total).
 
-Every response in an executed live test comes from the real Figma API. Identical reads are reused within one run to reduce rate-limit consumption. OAuth authentication uses `FIGMA_ACCESS_TOKEN` (preferred over the optional local PAT); TeamCity obtains it from the dedicated platform OAuth **Figma** test connection. Locally, set it in an uncommitted root `.env`. Refresh expired OAuth tokens through that connection; never commit tokens or paste them into PRs.
+The live fixture uses the real SDK `ExecutionContext` for OAuth injection, response parsing, HTTP errors and session cleanup. Its subclass adds request pacing, mutation guards and cleanup bookkeeping; it does not replace the HTTP transport. Every response in an executed live test comes from the real Figma API. Identical reads are reused within one run to reduce rate-limit consumption. OAuth authentication uses `FIGMA_ACCESS_TOKEN` (preferred over the optional local PAT); TeamCity obtains it from the dedicated platform OAuth **Figma** test connection. Locally, set it in an uncommitted root `.env`. Refresh expired OAuth tokens through that connection; never commit tokens or paste them into PRs.
 
 ### Local authentication and platform prerequisites
 
@@ -141,4 +142,4 @@ python -m pytest figma/tests/test_figma_integration.py -m "integration and destr
 
 The lifecycle creates a unique root comment and reply, verifies both by listing, deletes them, and verifies absence. Fixture teardown tracks successful POSTs before SDK validation and retries cleanup for all remaining created IDs even if a test fails. Cleanup failures fail teardown and identify leftover comment IDs. It never deletes pre-existing comments. TeamCity's default read-only run excludes this lifecycle and keeps the opt-in disabled.
 
-Figma's API limits depend on the account's seat and resource plan. Uncached Tier 1 file/node reads and renders are spaced seven seconds apart across the suite to stay below ten requests per minute. Use a test account with enough quota for repeated design reads and image exports; a 429 fails the test and surfaces the retry delay rather than being counted as a skip. Run against stable fixtures, without concurrent edits, comment changes or library publications. A collected or skipped suite is not evidence of live verification: record actual pass/skip counts and resolve missing fixtures before approval.
+Figma's API limits depend on the account's seat and the plan containing the requested resource. Use a dedicated fixture in a paid plan where the test account has a Full or Dev seat. A paid seat elsewhere does not increase a Starter fixture's quota. Starter resources and View/Collab seats have monthly Tier 1 limits, so they cannot support regular full-suite runs. Uncached Tier 1 file/node reads and renders are spaced seven seconds apart across the suite to stay below ten requests per minute; this pacing does not overcome monthly limits. A 429 fails the test and surfaces the retry delay rather than being counted as a skip. Respect that delay before rerunning affected requests. See the [current rate-limit table](https://developers.figma.com/docs/rest-api/rate-limits/) for plan and seat limits. Run against stable fixtures, without concurrent edits, comment changes or library publications. A collected or skipped suite is not evidence of live verification: record actual pass/skip counts and resolve missing fixtures before approval.

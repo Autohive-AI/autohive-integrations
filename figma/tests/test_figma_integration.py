@@ -11,11 +11,10 @@ import os
 import time
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
-from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
 import pytest
-from autohive_integrations_sdk import FetchResponse
+from autohive_integrations_sdk import ExecutionContext
 from autohive_integrations_sdk.integration import ResultType
 
 from figma.figma import figma
@@ -45,65 +44,69 @@ def fixture_value(env_credentials):
     return require
 
 
+class FigmaLiveContext(ExecutionContext):
+    """Keep SDK transport/auth intact, adding fixture pacing and mutation guards."""
+
+    def __init__(self, auth, api_budget, *, allow_writes=False, personal_token=None):
+        super().__init__(auth=auth)
+        self.api_budget = api_budget
+        self.allow_writes = allow_writes
+        self.personal_token = personal_token
+        self.created_comments = []
+
+    async def fetch(self, url, method="GET", **kwargs):
+        parsed = urlparse(url)
+        assert parsed.scheme == "https" and parsed.netloc == "api.figma.com"
+        if method != "GET":
+            assert self.allow_writes, "Writes require a destructive test and FIGMA_RUN_DESTRUCTIVE_TESTS=1"
+        segments = parsed.path.strip("/").split("/")
+        design_read = method == "GET" and (
+            segments[:2] == ["v1", "images"]
+            or (segments[:2] == ["v1", "files"] and (len(segments) == 3 or segments[-1] == "nodes"))
+        )
+        if design_read:
+            delay = 7 - (time.monotonic() - self.api_budget.get("last_design_read", 0.0))
+            if delay > 0:
+                await asyncio.sleep(delay)
+            self.api_budget["last_design_read"] = time.monotonic()
+        if self.personal_token:
+            kwargs["headers"] = {**kwargs.get("headers", {}), "X-Figma-Token": self.personal_token}
+        # The released SDK owns Bearer injection, parsing, errors, retries and session cleanup.
+        response = await super().fetch(url, method=method, **kwargs)
+        data = response.data
+        if method == "GET" and len(segments) == 4 and segments[-1] == "images":
+            self.image_fill_response_shape = "images" if isinstance(data, dict) and "images" in data else "meta.images"
+        # Record successful writes before action output validation, for failure cleanup.
+        if method == "POST" and isinstance(data, dict) and data.get("id"):
+            self.created_comments.append((segments[2], data["id"]))
+        if method == "DELETE":
+            deleted = (segments[2], segments[-1])
+            if deleted in self.created_comments:
+                self.created_comments.remove(deleted)
+        return response
+
+
 @pytest.fixture
 async def live_context(fixture_value, env_credentials, request, api_budget):
     oauth_token = env_credentials("FIGMA_ACCESS_TOKEN")
-    personal_token = env_credentials("FIGMA_PERSONAL_ACCESS_TOKEN")
+    personal_token = None if oauth_token else env_credentials("FIGMA_PERSONAL_ACCESS_TOKEN")
     token = oauth_token or personal_token
     if not token:
         pytest.skip("Configure FIGMA_ACCESS_TOKEN or a local FIGMA_PERSONAL_ACCESS_TOKEN for live API tests")
-    token_header = "Authorization" if oauth_token else "X-Figma-Token"
-    token_value = f"Bearer {token}" if oauth_token else token
-    created_comments = []
     allow_writes = (
         request.node.get_closest_marker("destructive") is not None
         and env_credentials("FIGMA_RUN_DESTRUCTIVE_TESTS") == "1"
     )
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session:
-
-        async def real_fetch(url, *, method="GET", headers=None, params=None, json=None):
-            parsed = urlparse(url)
-            assert parsed.scheme == "https" and parsed.netloc == "api.figma.com"
-            if method != "GET":
-                assert allow_writes, "Writes require a destructive test and FIGMA_RUN_DESTRUCTIVE_TESTS=1"
-            # File/node reads and renders share Figma's restrictive Tier 1 budget.
-            # Space uncached design requests below ten/minute across the whole suite.
-            segments = parsed.path.strip("/").split("/")
-            design_read = method == "GET" and (
-                segments[:2] == ["v1", "images"]
-                or (segments[:2] == ["v1", "files"] and (len(segments) == 3 or segments[-1] == "nodes"))
-            )
-            if design_read:
-                delay = 7 - (time.monotonic() - api_budget["last_design_read"])
-                if delay > 0:
-                    await asyncio.sleep(delay)
-                api_budget["last_design_read"] = time.monotonic()
-            merged_headers = {**(headers or {}), token_header: token_value}
-            async with session.request(method, url, headers=merged_headers, params=params, json=json) as response:
-                text = await response.text()
-                data = jsonlib.loads(text) if text else None
-                if method == "GET" and len(segments) == 4 and segments[-1] == "images":
-                    context.image_fill_response_shape = (
-                        "images" if isinstance(data, dict) and "images" in data else "meta.images"
-                    )
-                # Register successful writes before SDK output validation or test assertions.
-                # This lets teardown clean up even if an assertion later fails.
-                if method == "POST" and response.status < 300 and isinstance(data, dict) and data.get("id"):
-                    created_comments.append((parsed.path.split("/")[3], data["id"]))
-                if method == "DELETE" and response.status < 300:
-                    deleted = (parsed.path.split("/")[3], parsed.path.split("/")[-1])
-                    if deleted in created_comments:
-                        created_comments.remove(deleted)
-                return FetchResponse(status=response.status, headers=dict(response.headers), data=data)
-
-        context = MagicMock(name="ExecutionContext")
-        context.auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": token}}
-        context.fetch = AsyncMock(side_effect=real_fetch)
+    auth = {
+        "auth_type": "PlatformOauth2" if oauth_token else "Custom",
+        "credentials": {"access_token": token},
+    }
+    async with FigmaLiveContext(auth, api_budget, allow_writes=allow_writes, personal_token=personal_token) as context:
         try:
             yield context
         finally:
             failures = []
-            for file_key, comment_id in reversed(created_comments.copy()):
+            for file_key, comment_id in reversed(context.created_comments.copy()):
                 try:
                     result = await figma.execute_action(
                         "delete_comment", {"file_key": file_key, "comment_id": comment_id}, context

@@ -1,6 +1,6 @@
 {
     "name": "figma",
-    "version": "1.1.2",
+    "version": "1.2.0",
     "display_name": "Figma",
     "description": "Read Figma design files, export images, manage comments, and browse published libraries using public OAuth.",
     "entry_point": "figma.py",
@@ -62,9 +62,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "version": {
                         "type": "string",
@@ -90,7 +90,7 @@
                     },
                     "ids": {
                         "type": "array",
-                        "description": "Node IDs, for example [\"1:2\", \"3:4\"].",
+                        "description": "Node IDs in API form (1:2) or copied link form (1-2).",
                         "items": {
                             "type": "string",
                             "minLength": 1,
@@ -135,13 +135,13 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "ids": {
                         "type": "array",
-                        "description": "Node IDs, for example [\"1:2\", \"3:4\"].",
+                        "description": "Node IDs in API form (1:2) or copied link form (1-2).",
                         "items": {
                             "type": "string",
                             "minLength": 1,
@@ -200,9 +200,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     }
                 },
                 "required": [
@@ -251,13 +251,13 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "ids": {
                         "type": "array",
-                        "description": "Node IDs, for example [\"1:2\", \"3:4\"].",
+                        "description": "Node IDs in API form (1:2) or copied link form (1-2).",
                         "items": {
                             "type": "string",
                             "minLength": 1,
@@ -345,9 +345,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     }
                 },
                 "required": [
@@ -384,9 +384,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "as_md": {
                         "type": "boolean",
@@ -423,9 +423,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "message": {
                         "type": "string",
@@ -522,9 +522,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "comment_id": {
                         "type": "string",
@@ -560,9 +560,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     },
                     "page_size": {
                         "type": "integer",
@@ -657,9 +657,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     }
                 },
                 "required": [
@@ -819,9 +819,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     }
                 },
                 "required": [
@@ -981,9 +981,9 @@
                 "properties": {
                     "file_key": {
                         "type": "string",
-                        "description": "File or branch key from a Figma URL (not the entire URL).",
+                        "description": "Figma file/branch key or full Figma file URL. Branch URLs use the branch key.",
                         "minLength": 1,
-                        "pattern": "^[A-Za-z0-9_-]+$"
+                        "pattern": "^(?:[A-Za-z0-9_-]+|https://(?:www\\.)?figma\\.com/(?:design|file|board|slides|proto)/[A-Za-z0-9_-]+(?:/[^\\s?#]*)?(?:\\?[^\\s#]*)?(?:#[^\\s]*)?)$"
                     }
                 },
                 "required": [
@@ -1135,5 +1135,6 @@
                 "additionalProperties": true
             }
         }
-    }
+    },
+    "supports_connected_account": true
 }
