@@ -361,7 +361,7 @@ Supports basic HTTP authentication and Bearer token authentication via the SDK.
 
 ### GitHub
 
-[github](github): Comprehensive GitHub integration for complete repository management via GitHub REST API v2022-11-28. Supports repository CRUD (create, get, list, update, delete), branch management (list, get, create, delete, branch protection rules), commit history and diffs (list commits, get commit details, compare branches), issue tracking (list, get, create, update issues with labels and assignees, comments), pull request workflows (list, get, create, merge PRs, reviewer management, PR reviews), GitHub Actions (list workflows, get workflow runs), file operations (get, create, update, delete files with base64 encoding), webhooks (create, list, delete), gists, user and organization management, releases (list, get, get latest, get by tag), and tags. Features OAuth 2.0 platform authentication with repo, read:org, gist, admin:repo_hook, and workflow scopes, automatic pagination, and comprehensive error handling. Includes 47 actions across repositories, branches, commits, issues, pull requests, workflows, files, webhooks, gists, users, organizations, tags, and releases. Ideal for DevOps automation, code review workflows, CI/CD integration, and repository management.
+[github](github): Manage repositories, issues, pull requests, workflows, files, and releases through GitHub REST API actions. Search across repositories, users, commits, and pull requests, and read security alerts where the connected account has access.
 
 ### GitLab
 
