@@ -35,3 +35,22 @@ async def test_post_request_routes_body(mock_context, inputs, expected_json, exp
     mock_context.fetch.assert_awaited_once_with(
         url=url, method="POST", headers=expected_headers, params={}, json=expected_json, data=expected_data
     )
+
+
+@pytest.mark.asyncio
+async def test_post_request_does_not_mutate_caller_headers(mock_context):
+    headers = {"Accept": "application/json"}
+    mock_context.fetch.return_value = {"ok": True}
+
+    result = await api_call.execute_action(
+        "post_request",
+        {"url": "https://example.com", "headers": headers, "json_body": {"key": "value"}},
+        mock_context,
+    )
+
+    assert result.type == ResultType.ACTION
+    assert headers == {"Accept": "application/json"}
+    assert mock_context.fetch.await_args.kwargs["headers"] == {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+    }
