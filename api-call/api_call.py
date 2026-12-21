@@ -55,15 +55,10 @@ class PostRequest(ActionHandler):
             headers = inputs.get("headers", {})
             params = inputs.get("params", {})
 
-            # Handle request body - priority: json_body > body
-            request_data = None
-            if "json_body" in inputs and inputs["json_body"] is not None:
-                request_data = inputs["json_body"]
-                # Ensure Content-Type is set for JSON
-                if "Content-Type" not in headers and "content-type" not in headers:
-                    headers["Content-Type"] = "application/json"
-            elif "body" in inputs and inputs["body"] is not None:
-                request_data = inputs["body"]
+            json_body = inputs.get("json_body")
+            body = inputs.get("body") if json_body is None else None
+            if json_body is not None and not any(name.lower() == "content-type" for name in headers):
+                headers = {**headers, "Content-Type": "application/json"}
 
             # Make the POST request
             response = await context.fetch(
@@ -71,8 +66,8 @@ class PostRequest(ActionHandler):
                 method="POST",
                 headers=headers,
                 params=params,
-                json=request_data if "json_body" in inputs else None,
-                data=request_data if "json_body" not in inputs else None,
+                json=json_body,
+                data=body,
             )
 
             # Try to get response headers if available
