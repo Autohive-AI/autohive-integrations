@@ -1,5 +1,7 @@
 """Published library pagination and empty records."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from autohive_integrations_sdk import FetchResponse
 from autohive_integrations_sdk.integration import ResultType
@@ -19,8 +21,9 @@ async def test_team_library_cursor_round_trip(mock_context, resource):
     assert result.type == ResultType.ACTION
     assert result.result.data == data
     mock_context.fetch.assert_awaited_once()
-    assert mock_context.fetch.call_args.args == (f"https://api.figma.com/v1/teams/123/{resource}",)
-    assert mock_context.fetch.call_args.kwargs["params"] == {"page_size": 10, "after": 0}
+    url = urlsplit(mock_context.fetch.call_args.args[0])
+    assert url.path == f"/v1/teams/123/{resource}"
+    assert parse_qs(url.query) == {"page_size": ["10"], "after": ["0"]}
 
 
 @pytest.mark.parametrize("resource", ["components", "component_sets", "styles"])

@@ -1,5 +1,7 @@
 """File inspection and rendering request contracts."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from autohive_integrations_sdk import FetchResponse
 from autohive_integrations_sdk.integration import ResultType
@@ -55,19 +57,19 @@ async def test_file_options_and_document_preserved(mock_context):
     )
     assert result.type == ResultType.ACTION
     assert result.result.data == data
-    mock_context.fetch.assert_awaited_once_with(
-        "https://api.figma.com/v1/files/AbC123",
-        method="GET",
-        headers={"Accept": "application/json"},
-        params={
-            "ids": "1:2,3:4",
-            "depth": 2,
-            "geometry": "paths",
-            "plugin_data": "shared",
-            "version": "987",
-            "branch_data": "false",
-        },
-    )
+    mock_context.fetch.assert_awaited_once()
+    call = mock_context.fetch.call_args
+    url = urlsplit(call.args[0])
+    assert url.path == "/v1/files/AbC123"
+    assert call.kwargs == {"method": "GET", "headers": {"Accept": "application/json"}}
+    assert parse_qs(url.query) == {
+        "ids": ["1:2,3:4"],
+        "depth": ["2"],
+        "geometry": ["paths"],
+        "plugin_data": ["shared"],
+        "version": ["987"],
+        "branch_data": ["false"],
+    }
 
 
 async def test_missing_nodes_remain_null(mock_context):
@@ -75,7 +77,7 @@ async def test_missing_nodes_remain_null(mock_context):
     mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data=data)
     result = await figma.execute_action("get_file_nodes", {"file_key": "AbC123", "ids": ["1:2", "3:4"]}, mock_context)
     assert result.result.data == data
-    assert mock_context.fetch.call_args.kwargs["params"] == {"ids": "1:2,3:4"}
+    assert parse_qs(urlsplit(mock_context.fetch.call_args.args[0]).query) == {"ids": ["1:2,3:4"]}
 
 
 async def test_export_query_and_partial_render(mock_context):
@@ -100,13 +102,14 @@ async def test_export_query_and_partial_render(mock_context):
         mock_context,
     )
     assert result.result.data["images"]["3:4"] is None
-    assert mock_context.fetch.call_args.args == ("https://api.figma.com/v1/images/AbC123",)
-    assert mock_context.fetch.call_args.kwargs["params"] == {
-        "ids": "1:2,3:4",
-        "format": "svg",
-        "scale": 4,
-        "svg_outline_text": "false",
-        "use_absolute_bounds": "true",
+    url = urlsplit(mock_context.fetch.call_args.args[0])
+    assert url.path == "/v1/images/AbC123"
+    assert parse_qs(url.query) == {
+        "ids": ["1:2,3:4"],
+        "format": ["svg"],
+        "scale": ["4"],
+        "svg_outline_text": ["false"],
+        "use_absolute_bounds": ["true"],
     }
 
 

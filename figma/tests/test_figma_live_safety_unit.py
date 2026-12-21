@@ -180,3 +180,67 @@ async def test_live_harness_preserves_sdk_http_errors(monkeypatch, status):
         assert error.value.headers["Content-Type"] == "application/json"
     finally:
         await generator.aclose()
+
+
+@pytest.mark.parametrize("reply_to", [None, "existing"])
+async def test_accepted_comment_with_lost_response_is_not_replayed(monkeypatch, reply_to):
+    transport = CommentTransport()
+    original_request = transport.request
+
+    def accept_without_response(method, url, **kwargs):
+        manager = original_request(method, url, **kwargs)
+        manager.__aenter__.side_effect = live_tests.aiohttp.ServerDisconnectedError()
+        return manager
+
+    monkeypatch.setattr(transport, "request", accept_without_response)
+    monkeypatch.setattr(live_tests.asyncio, "sleep", AsyncMock())
+    generator, _ = harness(monkeypatch, transport)
+    context = await anext(generator)
+    inputs = {"file_key": "TestFile", "message": "one write"}
+    if reply_to is not None:
+        inputs["comment_id"] = reply_to
+    try:
+        result = await figma.execute_action("create_comment", inputs, context)
+    finally:
+        await generator.aclose()
+
+    assert result.type == live_tests.ResultType.ACTION_ERROR
+    assert "Check the file before retrying" in result.result.message
+    assert list(transport.comments.values()) == [{"id": "1", "message": "one write", "parent_id": reply_to or ""}]
+
+
+async def test_live_read_retries_after_transient_disconnect(monkeypatch):
+    transport = CommentTransport()
+    original_request = transport.request
+    attempts = []
+
+    def disconnect_once(method, url, **kwargs):
+        manager = original_request(method, url, **kwargs)
+        attempts.append((method, url, kwargs["headers"]))
+        if len(attempts) == 1:
+            manager.__aenter__.side_effect = live_tests.aiohttp.ServerDisconnectedError()
+        return manager
+
+    monkeypatch.setattr(transport, "request", disconnect_once)
+    monkeypatch.setattr(live_tests.asyncio, "sleep", AsyncMock())
+    generator, _ = harness(monkeypatch, transport, enabled=False)
+    context = await anext(generator)
+    try:
+        result = await figma.execute_action("list_comments", {"file_key": "TestFile", "as_md": True}, context)
+    finally:
+        await generator.aclose()
+
+    assert result.type == live_tests.ResultType.ACTION
+    assert result.result.data == {"comments": []}
+    # SDK 2.1 carries the already serialized URL and caller headers into its retry.
+    assert (
+        attempts
+        == [
+            (
+                "GET",
+                "https://api.figma.com/v1/files/TestFile/comments?as_md=true",
+                {"Accept": "application/json", "Authorization": "Bearer offline-placeholder"},
+            )  # nosec B105
+        ]
+        * 2
+    )

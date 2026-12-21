@@ -92,7 +92,7 @@ async def test_action_contract(mock_context, action, inputs, path, data):
     assert result.result.data == data
     mock_context.fetch.assert_awaited_once()
     call = mock_context.fetch.call_args
-    assert call.args == (f"https://api.figma.com/v1{path}",)
+    assert call.args[0].partition("?")[0] == f"https://api.figma.com/v1{path}"
     assert call.kwargs["headers"] == {"Accept": "application/json"}
     assert call.kwargs["method"] == {"create_comment": "POST", "delete_comment": "DELETE"}.get(action, "GET")
 

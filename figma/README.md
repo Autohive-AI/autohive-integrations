@@ -44,7 +44,7 @@ Inputs marked required must be supplied. Other inputs are optional. Responses pr
 
 ## Usage and pagination
 
-All file-based actions accept either a file key or a full HTTPS Figma URL in `file_key`. Paste a Design, legacy File, FigJam Board, Slides or Prototype link directly; branch links resolve to the branch key. For example, `https://www.figma.com/design/AbC123/Example?node-id=1-2` resolves to `AbC123`. The integration extracts the key locally and sends credentials only to the fixed Figma API host. Node IDs in `ids` accept both API form (`1:2`) and copied-link form (`1-2`). A URL’s selection query does not override explicit action inputs; supply `ids` for node reads and exports. Asset `key` values are published component/style keys, not node IDs. Team IDs come from their corresponding browser URLs.
+All file-based actions accept either a file key or a full HTTPS Figma URL in `file_key`. Paste a Design, legacy File, FigJam Board, Slides or Prototype link directly; branch links resolve to the branch key for file inspection. Published file components, component sets, and styles use the main file key from a branch URL. Supply the main file key if entering a raw key for these three actions. For example, `https://www.figma.com/design/AbC123/Example?node-id=1-2` resolves to `AbC123`. The integration extracts the key locally and sends credentials only to the fixed Figma API host. Node IDs in `ids` accept both API form (`1:2`) and copied-link form (`1-2`). A URL’s selection query does not override explicit action inputs; supply `ids` for node reads and exports. Asset `key` values are published component/style keys, not node IDs. Team IDs come from their corresponding browser URLs.
 
 Example inputs:
 
@@ -72,6 +72,7 @@ Published component/style endpoints return published assets, which may be empty 
 
 - Base URL: `https://api.figma.com/v1`.
 - [REST API reference](https://developers.figma.com/docs/rest-api/), [personal access tokens](https://developers.figma.com/docs/rest-api/personal-access-tokens/), [scopes](https://developers.figma.com/docs/rest-api/scopes/).
+- Comment creation is attempted once. If the response is lost, check the file for the comment before retrying.
 - [Rate limits](https://developers.figma.com/docs/rest-api/rate-limits/) vary by endpoint, seat, and resource plan. HTTP 429 returns an action error with `Retry-After` when supplied; SDK 2.1 does not automatically retry rate-limit errors. Wait for that delay before retrying.
 - 401/403: check the OAuth connection, scopes, and the user's access to the team/file. 404: verify the file key, team ID, or published asset key.
 - Use `depth`, `ids`, and metadata-only reads to avoid unnecessarily large documents.

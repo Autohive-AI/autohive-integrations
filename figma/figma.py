@@ -3,8 +3,9 @@
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
+from aiohttp import ClientError
 from autohive_integrations_sdk import (
     ActionError,
     ActionHandler,
@@ -20,12 +21,12 @@ figma = Integration.load(str(Path(__file__).with_name("config.json")))
 BASE_URL = "https://api.figma.com/v1"
 
 
-def _file_key(value: str) -> str:
+def _file_key(value: str, *, main_file: bool = False) -> str:
     """Resolve validated Figma links locally; never fetch a user-supplied URL."""
     if value.startswith("https://"):
         parts = urlsplit(value).path.strip("/").split("/")
         # Branch links retain the main key before /branch/<branch key>.
-        if len(parts) >= 4 and parts[2] == "branch":
+        if not main_file and len(parts) >= 4 and parts[2] == "branch":
             return quote(parts[3], safe="")
         return quote(parts[1], safe="")
     return quote(value, safe="")
@@ -83,14 +84,25 @@ async def _request(
         "method": method,
         "headers": {"Accept": "application/json"},
     }
+    url = f"{BASE_URL}{path}"
     if params:
-        kwargs["params"] = params
+        # Encode once so the SDK cannot append the same query again on retry.
+        query = urlencode({key: value for key, value in params.items() if value is not None})
+        if query:
+            url = f"{url}?{query}"
     if body is not None:
         kwargs["json"] = body
+    if method == "POST":
+        # Figma may have created the comment even if its response is lost.
+        kwargs["retry_count"] = context.config["max_retries"]
     try:
-        response = await context.fetch(f"{BASE_URL}{path}", **kwargs)
+        response = await context.fetch(url, **kwargs)
     except HTTPError as exc:
         return _http_error(exc.status, exc.headers)
+    except (ClientError, TimeoutError):
+        if method == "POST":
+            return ActionError(message="Figma did not confirm comment creation. Check the file before retrying.")
+        raise
     if response.status >= 400:
         return _http_error(response.status, response.headers)
     data = response.data
@@ -281,7 +293,7 @@ class ListFileComponentsAction(ActionHandler):
     """List published components in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = _file_key(inputs["file_key"])
+        file_key = _file_key(inputs["file_key"], main_file=True)
         return await _request(context, f"/files/{file_key}/components")
 
 
@@ -315,7 +327,7 @@ class ListFileComponentSetsAction(ActionHandler):
     """List published component sets in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = _file_key(inputs["file_key"])
+        file_key = _file_key(inputs["file_key"], main_file=True)
         return await _request(context, f"/files/{file_key}/component_sets")
 
 
@@ -349,7 +361,7 @@ class ListFileStylesAction(ActionHandler):
     """List published styles in a file."""
 
     async def execute(self, inputs: dict[str, Any], context: ExecutionContext) -> ActionResult | ActionError:
-        file_key = _file_key(inputs["file_key"])
+        file_key = _file_key(inputs["file_key"], main_file=True)
         return await _request(context, f"/files/{file_key}/styles")
 
 

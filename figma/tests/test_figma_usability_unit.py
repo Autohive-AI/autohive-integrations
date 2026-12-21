@@ -1,5 +1,7 @@
 """Verify copied links and connected-account behavior through the SDK."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from autohive_integrations_sdk import FetchResponse, HTTPError, ResultType
 
@@ -16,7 +18,7 @@ async def test_all_file_actions_accept_links(mock_context, action, inputs, path,
         action, {**inputs, "file_key": "https://www.figma.com/design/AbC123/Test?node-id=1-2&t=share"}, mock_context
     )
     assert result.type == ResultType.ACTION
-    assert mock_context.fetch.call_args.args == (f"https://api.figma.com/v1{path}",)
+    assert mock_context.fetch.call_args.args[0].partition("?")[0] == f"https://api.figma.com/v1{path}"
 
 
 @pytest.mark.parametrize("kind", ["file", "design", "board", "slides", "proto"])
@@ -36,7 +38,7 @@ async def test_link_node_ids_are_normalized(mock_context, action):
     )
     result = await figma.execute_action(action, {"file_key": "AbC123", "ids": ["1-2", "3:4"]}, mock_context)
     assert result.type == ResultType.ACTION
-    assert mock_context.fetch.call_args.kwargs["params"]["ids"] == "1:2,3:4"
+    assert parse_qs(urlsplit(mock_context.fetch.call_args.args[0]).query)["ids"] == ["1:2,3:4"]
 
 
 @pytest.mark.parametrize(
@@ -80,3 +82,21 @@ async def test_connected_account_http_error_is_nonfatal(mock_context):
     assert result.type == ResultType.CONNECTED_ACCOUNT
     assert result.result.user_id is None
     assert result.result.email is None
+
+
+@pytest.mark.parametrize(
+    "action,suffix",
+    [
+        ("list_file_components", "components"),
+        ("list_file_component_sets", "component_sets"),
+        ("list_file_styles", "styles"),
+    ],
+)
+async def test_published_library_branch_link_uses_main_file(mock_context, action, suffix):
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={"meta": {suffix: []}})
+    result = await figma.execute_action(
+        action, {"file_key": "https://www.figma.com/design/Main/branch/Branch/Test"}, mock_context
+    )
+
+    assert result.type == ResultType.ACTION
+    assert mock_context.fetch.call_args.args == (f"https://api.figma.com/v1/files/Main/{suffix}",)

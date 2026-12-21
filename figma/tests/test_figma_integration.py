@@ -62,7 +62,18 @@ class FigmaLiveContext(ExecutionContext):
         self.personal_token = personal_token
         self.created_comments = []
 
-    async def fetch(self, url, method="GET", **kwargs):
+    async def fetch(
+        self,
+        url,
+        method="GET",
+        params=None,
+        data=None,
+        json=None,
+        headers=None,
+        content_type=None,
+        timeout=None,
+        retry_count=0,
+    ):
         parsed = urlparse(url)
         assert parsed.scheme == "https" and parsed.netloc == "api.figma.com"
         if method != "GET":
@@ -78,9 +89,19 @@ class FigmaLiveContext(ExecutionContext):
                 await asyncio.sleep(delay)
             self.api_budget["last_design_read"] = time.monotonic()
         if self.personal_token:
-            kwargs["headers"] = {**kwargs.get("headers", {}), "X-Figma-Token": self.personal_token}
+            headers = {**(headers or {}), "X-Figma-Token": self.personal_token}
         # The released SDK owns Bearer injection, parsing, errors, retries and session cleanup.
-        response = await super().fetch(url, method=method, **kwargs)
+        response = await super().fetch(
+            url,
+            method=method,
+            params=params,
+            data=data,
+            json=json,
+            headers=headers,
+            content_type=content_type,
+            timeout=timeout,
+            retry_count=retry_count,
+        )
         data = response.data
         if method == "GET" and len(segments) == 4 and segments[-1] == "images":
             self.image_fill_response_shape = "images" if isinstance(data, dict) and "images" in data else "meta.images"

@@ -22,5 +22,6 @@ def mock_context():
         "auth_type": "PlatformOauth2",
         "credentials": {"access_token": "test_figma_token"},  # nosec B105
     }
+    context.config = {"max_retries": 3}
     context.fetch = AsyncMock()
     return context

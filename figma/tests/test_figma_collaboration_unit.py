@@ -1,5 +1,7 @@
 """Comment writes and caller-controlled pagination."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from autohive_integrations_sdk import FetchResponse
 from autohive_integrations_sdk.integration import ResultType
@@ -55,7 +57,10 @@ async def test_versions_return_links_without_following_them(mock_context, cursor
     )
     assert result.result.data["pagination"] == pagination
     mock_context.fetch.assert_awaited_once()
-    assert mock_context.fetch.call_args.kwargs["params"] == {"page_size": 50, "before": cursor}
+    assert parse_qs(urlsplit(mock_context.fetch.call_args.args[0]).query) == {
+        "page_size": ["50"],
+        "before": [str(cursor)],
+    }
 
 
 @pytest.mark.parametrize(
@@ -83,4 +88,6 @@ async def test_versions_forwards_compound_pagination_cursor(mock_context):
     }
     result = await figma.execute_action("list_file_versions", {"file_key": "AbC123", **cursor}, mock_context)
     assert result.type == ResultType.ACTION
-    assert mock_context.fetch.call_args.kwargs["params"] == cursor
+    assert parse_qs(urlsplit(mock_context.fetch.call_args.args[0]).query) == {
+        key: [value] for key, value in cursor.items()
+    }
