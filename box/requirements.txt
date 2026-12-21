@@ -1,2 +1,2 @@
-autohive-integrations-sdk~=2.0.0
+autohive-integrations-sdk~=2.1.0
 aiohttp  # Required directly: SDK context.fetch() lacks binary download and multipart form upload support
