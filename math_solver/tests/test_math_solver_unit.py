@@ -95,6 +95,50 @@ async def run_action(action, inputs):
             {"operation": "expected_value", "data": '{"values":[10,20],"probabilities":[0.5,0.5]}'},
             "15.0",
         ),
+        ("algebra", {"expression": "(x**2-1)/(x-1)", "operation": "simplify"}, "x + 1"),
+        ("algebra", {"expression": "(x+1)**2", "operation": "expand"}, "x**2 + 2*x + 1"),
+        ("algebra", {"expression": "x**2-1", "operation": "factor"}, "(x - 1)*(x + 1)"),
+        (
+            "calculus",
+            {"expression": "exp(x)", "operation": "series", "parameters": {"order": 3}},
+            "1 + x + x**2/2 + O(x**3)",
+        ),
+        ("linear_algebra", {"matrix_data": "[[2,0],[0,4]]", "operation": "inverse"}, "Matrix([[1/2, 0], [0, 1/4]])"),
+        ("linear_algebra", {"matrix_data": "[[2]]", "operation": "eigenvalues"}, "{2: 1}"),
+        ("linear_algebra", {"matrix_data": "[[2]]", "operation": "eigenvectors"}, "[(2, 1, [Matrix([[1]])])]"),
+        ("linear_algebra", {"matrix_data": "[[1,2]]", "operation": "transpose"}, "Matrix([[1], [2]])"),
+        (
+            "linear_algebra",
+            {"matrix_data": "[[1,2]]", "operation": "multiply", "second_matrix": "Matrix([[3],[4]])"},
+            "Matrix([[11]])",
+        ),
+        (
+            "linear_algebra",
+            {"matrix_data": "[[1,0,3],[0,1,4]]", "operation": "solve_system"},
+            "Matrix([[3], [4]])",
+        ),
+        ("geometry", {"shape": "circle", "problem_type": "perimeter", "parameters": {"radius": 2}}, "4*pi"),
+        ("geometry", {"shape": "triangle", "problem_type": "perimeter", "parameters": {"sides": [3, 4, 5]}}, "12"),
+        (
+            "geometry",
+            {"shape": "rectangle", "problem_type": "perimeter", "parameters": {"length": 4, "width": 3}},
+            "14",
+        ),
+        ("geometry", {"shape": "sphere", "problem_type": "area", "parameters": {"radius": 3}}, "36*pi"),
+        ("geometry", {"shape": "sphere", "problem_type": "volume", "parameters": {"radius": 3}}, "36*pi"),
+        ("statistics", {"operation": "median", "data": "[3,1,2,4]"}, "2.5"),
+        ("statistics", {"operation": "variance", "data": "[1,3]"}, "1.0"),
+        ("statistics", {"operation": "std_dev", "data": "[1,3]"}, "1.0"),
+        (
+            "probability",
+            {"operation": "distribution", "distribution_type": "normal", "data": '{"mean":0,"std":2}'},
+            "Normal distribution N(0, 2²)",
+        ),
+        (
+            "probability",
+            {"operation": "distribution", "distribution_type": "binomial", "data": '{"n":5,"p":0.5}'},
+            "Binomial distribution B(5, 0.5)",
+        ),
         ("statistics", {"operation": "mean", "data": "[1,2,3]"}, "2.0"),
         ("probability", {"operation": "simple", "data": '{"favorable": 1, "total": 2}'}, "0.5"),
     ],
@@ -132,6 +176,8 @@ async def test_legacy_code_action_never_executes(tmp_path):
     sentinel = tmp_path / "executed"
     data = await run_action("sympy", {"python_code": f"open({str(sentinel)!r}, 'w').write('unsafe')"})
     assert "disabled" in data["error"]
+    assert "Rejected" in data["steps"]
+    assert data["result"] == ""
     assert data["files"] == []
     assert not sentinel.exists()
 

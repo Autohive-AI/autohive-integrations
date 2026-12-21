@@ -65,8 +65,10 @@ the execution environment still needs a runtime timeout.
 ## Requirements
 
 - Python 3.13+
-- `autohive-integrations-sdk~=2.0.0` (preserved from the source integration)
+- `autohive-integrations-sdk~=2.1.0`
 - `sympy`
+
+The legacy `math_solver` folder is the integration identity and is retained for existing deployments.
 
 ## Usage Examples
 
