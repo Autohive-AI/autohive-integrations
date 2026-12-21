@@ -100,7 +100,7 @@ async def test_execute_queries_returns_results(live_context):
     )
 
     assert result.type == ResultType.ACTION
-    assert isinstance(result.result.data["results"], list)
+    assert result.result.data["results"][0]["tables"][0]["rows"] == [{"[AutohiveIntegrationTest]": 1}]
 
 
 async def test_get_workspace_returns_workspace_shape(live_context):

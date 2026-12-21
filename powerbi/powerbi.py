@@ -493,7 +493,15 @@ class ImportPowerBIFileAction(ActionHandler):
 
             form = aiohttp.FormData()
             form.add_field("file", file_bytes, filename=source_name, content_type=content_type)
-            response = await context.fetch(url, method="POST", params=params, data=form, timeout=600)
+            # A lost response can follow a successful import; never replay this POST.
+            response = await context.fetch(
+                url,
+                method="POST",
+                params=params,
+                data=form,
+                timeout=600,
+                retry_count=context.config["max_retries"],
+            )
 
             response_data = response.data or {}
             import_id = response_data.get("id")

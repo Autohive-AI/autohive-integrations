@@ -1,5 +1,5 @@
 import base64
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 from urllib.parse import unquote
 
 from aiohttp import web
@@ -19,6 +19,7 @@ pytestmark = pytest.mark.unit
 def mock_context():
     context = MagicMock()
     context.fetch = AsyncMock()
+    context.config = {"max_retries": 3}
     return context
 
 
@@ -42,7 +43,6 @@ def make_file(content=b"test report bytes", name="Sales.pbix", content_type="app
         ("list_reports", {}),
         ("get_report", {"report_id": "report-1"}),
         ("get_report_datasources", {"report_id": "report-1"}),
-        ("refresh_report", {"report_id": "report-1"}),
         ("clone_report", {"report_id": "report-1", "name": "Report copy"}),
         ("export_report", {"report_id": "report-1"}),
         ("get_export_status", {"report_id": "report-1", "export_id": "export-1"}),
@@ -66,13 +66,15 @@ async def test_existing_actions_use_sdk_2_result_contract(mock_context, action_n
             "datasetId": "dataset-1",
             "status": "Running",
             "percentComplete": 25,
-            "results": [],
+            "results": [{"tables": [{"rows": [{"[AutohiveIntegrationTest]": 1}]}]}],
         },
     )
 
     result = await powerbi.execute_action(action_name, inputs, mock_context)
 
     assert result.type == ResultType.ACTION
+    if action_name == "execute_queries":
+        assert result.result.data["results"][0]["tables"][0]["rows"] == [{"[AutohiveIntegrationTest]": 1}]
 
 
 @pytest.mark.asyncio
@@ -270,3 +272,78 @@ async def test_get_import_status_preserves_provider_failure_details(mock_context
     assert result.type == ResultType.ACTION
     assert result.result.data["import_state"] == "Failed"
     assert result.result.data["import_error"] == provider_error
+
+
+@pytest.mark.asyncio
+async def test_import_does_not_replay_after_response_is_lost(monkeypatch):
+    attempts = 0
+
+    async def accept_then_disconnect(request):
+        nonlocal attempts
+        await request.read()
+        attempts += 1
+        if attempts == 1:
+            request.transport.abort()
+        return web.json_response({"id": "import-1"}, status=202)
+
+    app = web.Application()
+    app.router.add_post("/imports", accept_then_disconnect)
+    async with TestServer(app) as server:
+        monkeypatch.setattr(powerbi_module, "POWERBI_API_BASE", str(server.make_url("/")).rstrip("/"))
+        async with ExecutionContext(auth={}) as context:
+            result = await powerbi.execute_action("import_powerbi_file", {"file": make_file()}, context)
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert attempts == 1
+
+
+@pytest.mark.asyncio
+async def test_list_reports_accepts_paginated_report_without_dataset(mock_context):
+    report = {
+        "id": "report-1",
+        "name": "Paginated report",
+        "webUrl": "https://example.com/view",
+        "embedUrl": "https://example.com/embed",
+    }
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={"value": [report]})
+
+    result = await powerbi.execute_action("list_reports", {}, mock_context)
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data["reports"] == [{**report, "datasetId": None}]
+
+
+@pytest.mark.asyncio
+async def test_refresh_history_accepts_in_progress_refresh_without_end_time(mock_context):
+    refresh = {
+        "refreshType": "ViaApi",
+        "startTime": "2026-12-22T00:00:00Z",
+        "status": "Unknown",
+        "requestId": "refresh-1",
+    }
+    mock_context.fetch.return_value = FetchResponse(status=200, headers={}, data={"value": [refresh]})
+
+    result = await powerbi.execute_action("get_refresh_history", {"dataset_id": "dataset-1"}, mock_context)
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data["refreshes"] == [{**refresh, "endTime": None}]
+
+
+@pytest.mark.asyncio
+async def test_refresh_report_posts_to_associated_workspace_dataset(mock_context):
+    mock_context.fetch.side_effect = [
+        FetchResponse(status=200, headers={}, data={"name": "Test report", "datasetId": "dataset-1"}),
+        FetchResponse(status=202, headers={}, data=None),
+    ]
+    workspace_url = f"{powerbi_module.POWERBI_API_BASE}/groups/workspace-1"
+
+    result = await powerbi.execute_action(
+        "refresh_report", {"workspace_id": "workspace-1", "report_id": "report-1"}, mock_context
+    )
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data["dataset_id"] == "dataset-1"
+    assert mock_context.fetch.await_args_list == [
+        call(f"{workspace_url}/reports/report-1"),
+        call(f"{workspace_url}/datasets/dataset-1/refreshes", method="POST", json={"notifyOption": "NoNotification"}),
+    ]
