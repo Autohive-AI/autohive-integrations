@@ -11,12 +11,11 @@ powerbi = Integration.load()
 
 # Power BI REST API Base URL
 POWERBI_API_BASE = "https://api.powerbi.com/v1.0/myorg"
-SUPPORTED_IMPORT_EXTENSIONS = {".json", ".pbix", ".rdl", ".xlsx"}
+SUPPORTED_IMPORT_EXTENSIONS = {".json", ".pbix", ".rdl"}
 IMPORT_CONTENT_TYPES = {
     ".json": "application/json",
     ".pbix": "application/octet-stream",
     ".rdl": "application/xml",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
 
@@ -235,13 +234,11 @@ class RefreshDatasetAction(ActionHandler):
             # Extract request ID from response headers if available
             request_id = (response.headers or {}).get("x-ms-request-id")
 
-            return ActionResult(
-                data={
-                    "message": "Dataset refresh initiated successfully",
-                    "request_id": request_id,
-                },
-                cost_usd=0.0,
-            )
+            data = {"message": "Dataset refresh initiated successfully"}
+            if request_id is not None:
+                data["request_id"] = request_id
+
+            return ActionResult(data=data, cost_usd=0.0)
 
         except Exception as e:
             return ActionError(message=str(e))
@@ -361,7 +358,7 @@ class GetReportDatasourcesAction(ActionHandler):
                 if datasource.get("connectionDetails"):
                     ds_data["connectionDetails"] = datasource.get("connectionDetails")
 
-                datasources.append(ds_data)
+                datasources.append({key: value for key, value in ds_data.items() if value is not None})
 
             return ActionResult(data={"datasources": datasources}, cost_usd=0.0)
 
@@ -683,9 +680,7 @@ class GetDashboardTilesAction(ActionHandler):
             for tile in response.data.get("value", []):
                 tiles.append(
                     {
-                        "id": tile.get("id"),
-                        "title": tile.get("title"),
-                        "embedUrl": tile.get("embedUrl"),
+                        **{key: tile[key] for key in ("id", "title", "embedUrl") if tile.get(key) is not None},
                         "datasetId": tile.get("datasetId"),
                         "reportId": tile.get("reportId"),
                     }

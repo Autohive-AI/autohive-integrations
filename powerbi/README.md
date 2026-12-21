@@ -13,7 +13,7 @@ Key capabilities include managing workspaces, refreshing datasets, cloning, impo
 The integration supports two server-side report creation workflows:
 
 1. **Create from an existing template:** use `clone_report`, optionally setting `target_dataset_id` to bind the copy to another compatible semantic model.
-2. **Publish a prepared report or data file:** use `import_powerbi_file` with a `.pbix`, `.rdl`, `.xlsx`, or `model.json` file, then poll `get_import_status` until the import is `Succeeded` or `Failed`.
+2. **Publish a prepared report or data file:** use `import_powerbi_file` with a `.pbix`, `.rdl`, or `model.json` file, then poll `get_import_status` until the import is `Succeeded` or `Failed`.
 
 Power BI's standard REST API does not author arbitrary interactive pages and visuals from a natural-language prompt. Microsoft's server-side API for publishing editable report definitions is the Microsoft Fabric Create Report API, which accepts PBIR/PBIR-Legacy definition parts. That endpoint uses the separate Fabric API OAuth audience, so the existing Power BI connection cannot call it with the same access token. A complete "requirements to interactive dashboard" feature therefore also needs a PBIR generation layer and multi-resource OAuth support; this integration does not pretend that importing a source document alone creates a designed dashboard.
 
@@ -92,7 +92,7 @@ Successful actions return the fields documented below. Failures use the SDK's ty
     *   `timeout`: Timeout in HH:MM:SS format, e.g., "05:00:00" for 5 hours (optional)
 *   **Outputs:**
     *   `message`: Success message
-    *   `request_id`: The refresh request ID for tracking
+    *   `request_id`: The refresh request ID for tracking, when Power BI returns it
 *   **Notes:**
     *   Enhanced refresh (with parameters beyond `notify_option`) is not supported for Shared capacities
     *   For Shared capacities, maximum of 8 refresh requests per day
@@ -164,7 +164,7 @@ Successful actions return the fields documented below. Failures use the SDK's ty
 
 ### Action: `import_powerbi_file`
 
-*   **Description:** Publish a PBIX report, RDL paginated report, Excel workbook, or `model.json` dataflow file
+*   **Description:** Publish a PBIX report, RDL paginated report, or `model.json` dataflow file
 *   **Inputs:**
     *   `file`: Attached or generated file with base64 `content`, `name`, and optional `contentType`
     *   `workspace_id`: Destination workspace ID (optional, defaults to My workspace)

@@ -77,6 +77,70 @@ async def test_existing_actions_use_sdk_2_result_contract(mock_context, action_n
         assert result.result.data["results"][0]["tables"][0]["rows"] == [{"[AutohiveIntegrationTest]": 1}]
 
 
+@pytest.mark.parametrize(
+    ("action_name", "inputs", "status", "response_data", "expected_data"),
+    [
+        (
+            "get_report_datasources",
+            {"workspace_id": "workspace-1", "report_id": "report-1"},
+            200,
+            {"value": [{"datasourceType": "Sql", "connectionDetails": {"server": "example", "database": "sales"}}]},
+            {
+                "datasources": [
+                    {"datasourceType": "Sql", "connectionDetails": {"server": "example", "database": "sales"}}
+                ]
+            },
+        ),
+        (
+            "get_dashboard_tiles",
+            {"workspace_id": "workspace-1", "dashboard_id": "dashboard-1"},
+            200,
+            {"value": [{"id": "tile-1", "embedUrl": "https://app.powerbi.com/tileEmbed"}]},
+            {
+                "tiles": [
+                    {
+                        "id": "tile-1",
+                        "embedUrl": "https://app.powerbi.com/tileEmbed",
+                        "datasetId": None,
+                        "reportId": None,
+                    }
+                ]
+            },
+        ),
+        (
+            "refresh_dataset",
+            {"workspace_id": "workspace-1", "dataset_id": "dataset-1"},
+            202,
+            None,
+            {"message": "Dataset refresh initiated successfully"},
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_actions_accept_responses_without_optional_fields(
+    mock_context, action_name, inputs, status, response_data, expected_data
+):
+    mock_context.fetch.return_value = FetchResponse(status=status, headers={}, data=response_data)
+
+    result = await powerbi.execute_action(action_name, inputs, mock_context)
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data == expected_data
+
+
+@pytest.mark.asyncio
+async def test_import_powerbi_file_rejects_xlsx_before_upload(mock_context):
+    result = await powerbi.execute_action(
+        "import_powerbi_file",
+        {"file": make_file(name="Data.xlsx")},
+        mock_context,
+    )
+
+    assert result.type == ResultType.ACTION_ERROR
+    assert "unsupported Power BI import file type '.xlsx'" in result.result.message
+    mock_context.fetch.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_import_powerbi_file_uploads_binary_multipart_to_workspace(monkeypatch):
     captured = {}
@@ -183,7 +247,7 @@ async def test_import_powerbi_file_rejects_non_model_json(mock_context):
 async def test_import_powerbi_file_rejects_skip_report_for_non_pbix(mock_context):
     result = await powerbi.execute_action(
         "import_powerbi_file",
-        {"file": make_file(name="Data.xlsx"), "skip_report": True},
+        {"file": make_file(name="Invoice.rdl"), "skip_report": True},
         mock_context,
     )
 

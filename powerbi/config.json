@@ -563,7 +563,7 @@
         },
         "import_powerbi_file": {
             "display_name": "Import Power BI File",
-            "description": "Create Power BI content by publishing an attached PBIX, RDL, XLSX, or model.json file",
+            "description": "Create Power BI content by publishing an attached PBIX, RDL, or model.json file",
             "input_schema": {
                 "type": "object",
                 "properties": {
@@ -577,7 +577,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "description": "File name including a supported extension: .pbix, .rdl, .xlsx, or .json"
+                                "description": "File name including a supported extension: .pbix, .rdl, or .json"
                             },
                             "contentType": {
                                 "type": "string",
@@ -599,7 +599,7 @@
                     },
                     "name_conflict": {
                         "type": "string",
-                        "description": "Conflict behavior. Defaults to Abort for RDL/model.json and Ignore for PBIX/XLSX.",
+                        "description": "Conflict behavior. Defaults to Abort for RDL/model.json and Ignore for PBIX.",
                         "enum": [
                             "Ignore",
                             "Abort",
