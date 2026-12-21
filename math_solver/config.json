@@ -1,7 +1,7 @@
 {
   "name": "Math Solver",
   "display_name": "Advanced Mathematical Operations",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "entry_point": "math_solver.py",
   "description": "Comprehensive mathematical solver using SymPy for algebra, calculus, geometry, statistics, and more",
   "actions": {
@@ -114,12 +114,12 @@
         "properties": {
           "problem_type": {
             "type": "string",
-            "enum": ["area", "perimeter", "volume", "distance", "angle", "intersection", "tangent"],
+            "enum": ["area", "perimeter", "volume", "distance"],
             "description": "Type of geometric problem"
           },
           "shape": {
             "type": "string",
-            "enum": ["circle", "triangle", "rectangle", "polygon", "sphere", "cylinder", "cone", "line", "point"],
+            "enum": ["circle", "triangle", "rectangle", "sphere", "line"],
             "description": "Geometric shape or object"
           },
           "parameters": {
@@ -142,13 +142,13 @@
     },
     "statistics": {
       "display_name": "Statistics Operations",
-      "description": "Statistical calculations including mean, median, variance, standard deviation, and correlation",
+      "description": "Statistical calculations including mean, median, variance, and standard deviation",
       "input_schema": {
         "type": "object",
         "properties": {
           "operation": {
             "type": "string",
-            "enum": ["mean", "median", "variance", "std_dev", "correlation"],
+            "enum": ["mean", "median", "variance", "std_dev"],
             "description": "Statistical operation to perform"
           },
           "data": {
@@ -170,7 +170,7 @@
     },
     "probability": {
       "display_name": "Probability Operations",
-      "description": "Probability calculations, distributions (normal, binomial, poisson), and expected values",
+      "description": "Probability calculations, distributions (normal and binomial), and expected values",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -185,7 +185,7 @@
           },
           "distribution_type": {
             "type": "string",
-            "enum": ["normal", "binomial", "poisson", "exponential", "uniform"],
+            "enum": ["normal", "binomial"],
             "description": "Probability distribution type (required for distribution operation)"
           }
         },
@@ -202,14 +202,14 @@
       }
     },
     "sympy": {
-      "display_name": "SymPy Code Execution",
-      "description": "Execute custom SymPy code for advanced mathematical problems and multi-step solutions",
+      "display_name": "SymPy Code Execution (Disabled)",
+      "description": "Disabled for security. Use the dedicated mathematical actions instead.",
       "input_schema": {
         "type": "object",
         "properties": {
           "python_code": {
             "type": "string",
-            "description": "Python code using SymPy for mathematical computations. All major SymPy modules are pre-imported."
+            "description": "Legacy input retained for compatibility; code is never executed."
           },
           "problem_description": {
             "type": "string",
