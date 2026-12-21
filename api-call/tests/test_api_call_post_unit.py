@@ -1,6 +1,8 @@
 import pytest
 
-from api_call import PostRequest
+from autohive_integrations_sdk import ResultType
+
+from api_call import api_call
 
 pytestmark = pytest.mark.unit
 
@@ -25,7 +27,10 @@ async def test_post_request_routes_body(mock_context, inputs, expected_json, exp
     url = "https://example.com"
     mock_context.fetch.return_value = {"ok": True}
 
-    await PostRequest().execute({"url": url, **inputs}, mock_context)
+    result = await api_call.execute_action("post_request", {"url": url, **inputs}, mock_context)
+
+    assert result.type == ResultType.ACTION
+    assert result.result.data["success"] is True
 
     mock_context.fetch.assert_awaited_once_with(
         url=url, method="POST", headers=expected_headers, params={}, json=expected_json, data=expected_data

@@ -83,7 +83,7 @@
                         "description": "Request body data (can be object, string, or array)"
                     },
                     "json_body": {
-                        "type": "object",
+                        "type": ["object", "null"],
                         "description": "JSON request body (alternative to body field for JSON data)"
                     },
                     "params": {
