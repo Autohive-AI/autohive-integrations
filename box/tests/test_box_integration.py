@@ -9,57 +9,34 @@ Token extraction recipe:
 3. Add the value to the project .env file or export it in your shell before
    running these tests.
 
-Safe read-only run:
+Read-only run:
     pytest box/tests/test_box_integration.py -m "integration and not destructive"
+
+Sandbox upload/download/cleanup exercise (requires BOX_TEST_FOLDER_ID):
+    pytest box/tests/test_box_integration.py -m "integration and destructive"
 """
 
-from unittest.mock import AsyncMock
+import base64
+from uuid import uuid4
 
-import aiohttp
 import pytest
-from autohive_integrations_sdk import FetchResponse, ResultType
+import pytest_asyncio
+from autohive_integrations_sdk import ExecutionContext, ResultType
 
-from box.box import box
+from box.box import BOX_API_BASE, box
 
 pytestmark = pytest.mark.integration
 
 
-@pytest.fixture
-def live_context(env_credentials, make_context):
+@pytest_asyncio.fixture
+async def live_context(env_credentials):
     access_token = env_credentials("BOX_ACCESS_TOKEN")
     if not access_token:
-        pytest.skip("BOX_ACCESS_TOKEN not set — skipping integration tests")
+        pytest.skip("BOX_ACCESS_TOKEN is required for live integration tests")
 
-    async def real_fetch(url, *, method="GET", json=None, headers=None, params=None, **kwargs):
-        merged_headers = dict(headers or {})
-        merged_headers["Authorization"] = f"Bearer {access_token}"
-
-        async with aiohttp.ClientSession() as session:
-            async with session.request(
-                method,
-                url,
-                json=json,
-                headers=merged_headers,
-                params=params,
-                **kwargs,
-            ) as resp:
-                try:
-                    data = await resp.json(content_type=None)
-                except Exception:
-                    data = await resp.text()
-                return FetchResponse(status=resp.status, headers=dict(resp.headers), data=data)
-
-    ctx = make_context(
-        auth={
-            "auth_type": "PlatformOauth2",
-            "credentials": {"access_token": access_token},
-        }
-    )
-    ctx.fetch = AsyncMock(side_effect=real_fetch)
-    ctx._session = None
-    ctx.__aenter__ = AsyncMock(return_value=ctx)
-    ctx.__aexit__ = AsyncMock(return_value=None)
-    return ctx
+    auth = {"auth_type": "PlatformOauth2", "credentials": {"access_token": access_token}}
+    async with ExecutionContext(auth=auth) as context:
+        yield context
 
 
 async def test_list_shared_folders(live_context):
@@ -135,25 +112,32 @@ async def test_pagination_list_folder_contents(live_context):
 
 
 @pytest.mark.destructive
-async def test_upload_file(live_context):
-    """Upload a small test file to the root folder then verify it appears in list_files."""
-    import time
+async def test_upload_file(live_context, env_credentials):
+    """Round-trip a file in a designated test folder and trash it on exit."""
+    folder_id = env_credentials("BOX_TEST_FOLDER_ID")
+    if not folder_id or folder_id == "0":
+        pytest.skip("Set BOX_TEST_FOLDER_ID to a dedicated sandbox folder")
 
-    uid = int(time.time())
-    import base64
-
+    filename = f"autohive-test-{uuid4().hex}.txt"
+    content = base64.b64encode(b"Autohive Box integration test").decode("ascii")
     result = await box.execute_action(
         "upload_file",
         {
-            "folder_id": "0",
-            "file": {
-                "name": f"ah-test-{uid}.txt",
-                "content": base64.b64encode(b"autohive integration test").decode(),
-                "contentType": "text/plain",
-            },
+            "folder_id": folder_id,
+            "file": {"name": filename, "content": content, "contentType": "text/plain"},
         },
         live_context,
     )
     assert result.type == ResultType.ACTION
-    data = result.result.data
-    assert data.get("file_id")
+    file_id = result.result.data["file_id"]
+    assert file_id and file_id.isdecimal()
+
+    try:
+        downloaded = await box.execute_action("get_file", {"file_id": file_id}, live_context)
+        assert downloaded.type == ResultType.ACTION
+        assert downloaded.result.data["file"]["name"] == filename
+        assert downloaded.result.data["file"]["content"] == content
+    finally:
+        async with ExecutionContext(auth=live_context.auth) as cleanup_context:
+            deleted = await cleanup_context.fetch(f"{BOX_API_BASE}/files/{file_id}", method="DELETE")
+        assert deleted.status == 204
