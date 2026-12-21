@@ -357,12 +357,12 @@ class TestBuildRawEmail:
         msg = _decode_raw(
             build_raw_email(
                 {
-                    "to": "alice@example.com",
                     "cc": "carol@example.com",
                     "bcc": "dan@example.com",
                     "subject": "Hi",
-                    "body": "hello",
                 },
+                body="hello",
+                to="alice@example.com",
             )
         )
         assert msg["to"] == "alice@example.com"
@@ -373,11 +373,11 @@ class TestBuildRawEmail:
         msg = _decode_raw(
             build_raw_email(
                 {
-                    "to": ["alice@example.com", "bob@example.com"],
                     "cc": ["carol@example.com", "dan@example.com"],
                     "subject": "Hi",
-                    "body": "hello",
                 },
+                body="hello",
+                to=["alice@example.com", "bob@example.com"],
             )
         )
         assert msg["to"] == "alice@example.com, bob@example.com"
@@ -387,7 +387,9 @@ class TestBuildRawEmail:
         """ReplyToThread uses extra_to to put the original sender first."""
         msg = _decode_raw(
             build_raw_email(
-                {"to": ["bob@example.com"], "subject": "x", "body": "y"},
+                {"subject": "x"},
+                body="y",
+                to=["bob@example.com"],
                 extra_to=["original@example.com"],
             )
         )
@@ -396,7 +398,9 @@ class TestBuildRawEmail:
     def test_subject_override_wins(self):
         msg = _decode_raw(
             build_raw_email(
-                {"to": "x@example.com", "subject": "ignored", "body": "b"},
+                {"subject": "ignored"},
+                body="b",
+                to="x@example.com",
                 subject_override="Re: real",
             )
         )
@@ -405,7 +409,9 @@ class TestBuildRawEmail:
     def test_from_me_sentinel_is_skipped(self):
         msg = _decode_raw(
             build_raw_email(
-                {"to": "x@example.com", "subject": "s", "body": "b", "from": "me"},
+                {"subject": "s", "from": "me"},
+                body="b",
+                to="x@example.com",
             )
         )
         assert msg["from"] is None
@@ -413,7 +419,9 @@ class TestBuildRawEmail:
     def test_threading_headers_default_references_to_in_reply_to(self):
         msg = _decode_raw(
             build_raw_email(
-                {"to": "x@example.com", "subject": "s", "body": "b"},
+                {"subject": "s"},
+                body="b",
+                to="x@example.com",
                 in_reply_to="<msg-id@example.com>",
             )
         )
@@ -423,7 +431,9 @@ class TestBuildRawEmail:
     def test_threading_headers_pass_references_through(self):
         msg = _decode_raw(
             build_raw_email(
-                {"to": "x@example.com", "subject": "s", "body": "b"},
+                {"subject": "s"},
+                body="b",
+                to="x@example.com",
                 in_reply_to="<new@example.com>",
                 references="<old@example.com> <new@example.com>",
             )
@@ -470,11 +480,11 @@ class TestBuildRawEmailSignature:
         msg = _decode_raw(
             build_raw_email(
                 {
-                    "to": "alice@example.com",
                     "subject": "Hi",
-                    "body": "Hello Alice",
                     "signature": "Best,\nMe",
-                }
+                },
+                body="Hello Alice",
+                to="alice@example.com",
             )
         )
         rendered = _decoded_text(msg)
@@ -486,12 +496,12 @@ class TestBuildRawEmailSignature:
         msg = _decode_raw(
             build_raw_email(
                 {
-                    "to": "alice@example.com",
                     "subject": "Hi",
-                    "body": "<p>Hello Alice</p>",
                     "body_format": "html",
                     "signature": "<p>Best, <b>Me</b></p>",
-                }
+                },
+                body="<p>Hello Alice</p>",
+                to="alice@example.com",
             )
         )
         # Walk multipart, find the text/html part specifically.
@@ -504,7 +514,7 @@ class TestBuildRawEmailSignature:
         assert "<b>Me</b>" in html_payload
 
     def test_no_signature_input_leaves_body_unchanged(self):
-        msg = _decode_raw(build_raw_email({"to": "alice@example.com", "subject": "Hi", "body": "Hello Alice"}))
+        msg = _decode_raw(build_raw_email({"subject": "Hi"}, body="Hello Alice", to="alice@example.com"))
         rendered = _decoded_text(msg)
         assert "Hello Alice" in rendered
         assert "-- " not in rendered

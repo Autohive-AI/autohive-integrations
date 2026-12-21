@@ -18,6 +18,10 @@
             "input_schema": {
                 "type": "object",
                 "properties": {
+                    "from": {
+                        "type": "string",
+                        "description": "Optional Gmail send-as address configured on the authenticated account. Omit it or use 'me' for the default sender."
+                    },
                     "user_id": {
                         "type": "string",
                         "description": "The user's email address. Special value 'me' indicates the authenticated user."
@@ -310,6 +314,10 @@
             "input_schema": {
                 "type": "object",
                 "properties": {
+                    "from": {
+                        "type": "string",
+                        "description": "Optional Gmail send-as address configured on the authenticated account. Omit it or use 'me' for the default sender."
+                    },
                     "to": {
                         "type": "array",
                         "description": "The email addresses of the recipients",
@@ -394,6 +402,7 @@
                     },
                     "scope": {
                         "type": "string",
+                        "default": "all",
                         "description": "Filter emails by read status. 'all' returns all emails, 'unread' returns only unread emails, 'read' returns only emails that have been read.",
                         "enum": [
                             "all",
@@ -423,8 +432,7 @@
                     }
                 },
                 "required": [
-                    "user_id",
-                    "scope"
+                    "user_id"
                 ]
             },
             "output_schema": {
@@ -506,6 +514,7 @@
                     },
                     "scope": {
                         "type": "string",
+                        "default": "all",
                         "description": "Filter emails by read status. 'all' returns all emails, 'unread' returns only unread emails, 'read' returns only emails that have been read.",
                         "enum": [
                             "all",
@@ -539,8 +548,7 @@
                     }
                 },
                 "required": [
-                    "user_id",
-                    "scope"
+                    "user_id"
                 ]
             },
             "output_schema": {
@@ -1105,6 +1113,10 @@
             "input_schema": {
                 "type": "object",
                 "properties": {
+                    "from": {
+                        "type": "string",
+                        "description": "Optional Gmail send-as address configured on the authenticated account. Omit it or use 'me' for the default sender."
+                    },
                     "user_id": {
                         "type": "string",
                         "description": "The user's email address. Special value 'me' indicates the authenticated user.",
@@ -1212,6 +1224,10 @@
             "input_schema": {
                 "type": "object",
                 "properties": {
+                    "from": {
+                        "type": "string",
+                        "description": "Optional Gmail send-as address configured on the authenticated account. Omit it or use 'me' for the default sender."
+                    },
                     "user_id": {
                         "type": "string",
                         "description": "The user's email address. Special value 'me' indicates the authenticated user.",

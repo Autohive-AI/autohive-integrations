@@ -39,7 +39,7 @@ def attachment_service(data):
     ],
 )
 @pytest.mark.parametrize("large", [False, True])
-async def test_attachment_bytes_survive_sdk_transport(action, inputs, large):
+async def test_attachment_bytes_survive_sdk_transport(action, inputs, large, mock_context):
     data = b"attachment\x00\xff" * (1_000_000 if large else 1)
     received = []
 
@@ -68,7 +68,7 @@ async def test_attachment_bytes_survive_sdk_transport(action, inputs, large):
     transport = {"upload": {"url": f"http://127.0.0.1:{port}/upload", "fields": {"key": "test-output/${filename}"}}}
     try:
         async with ExecutionContext(
-            auth={"auth_type": "PlatformOauth2", "credentials": {"access_token": "offline-placeholder"}},  # nosec B105
+            auth=mock_context.auth,
             file_transport=transport,
         ) as context:
             with patch("gmail.gmail.build", return_value=attachment_service(data)):
