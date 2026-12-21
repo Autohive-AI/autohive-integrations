@@ -1,0 +1,1252 @@
+{
+  "name": "Core Inspection",
+  "display_name": "Core Inspection",
+  "version": "1.0.0",
+  "description": "Read Core Inspection site records, check jobs and equipment, run reports and download certificates.",
+  "entry_point": "core_inspection.py",
+  "supports_billing": false,
+  "auth": {
+    "type": "custom",
+    "title": "Core Inspection site login",
+    "fields": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Core login email.",
+          "pattern": "^[^\\s@:]+@[^\\s@]+$",
+          "label": "Email",
+          "help_text": "Use a dedicated API login from Core support. This grants site-wide administrator access."
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "label": "Password",
+          "format": "password",
+          "help_text": "Password for that Core API or administrator login."
+        }
+      },
+      "required": [
+        "email",
+        "password"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "actions": {
+    "list_clients": {
+      "display_name": "List Clients",
+      "description": "Find clients, including inactive clients, optionally by last change.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_client": {
+      "display_name": "Get Client",
+      "description": "Get the client and its locations, including the default location ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "Core GUID or external import ID.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "client_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_client_location": {
+      "display_name": "Get Client Location",
+      "description": "Get one client location by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "client_location_id": {
+            "type": "string",
+            "description": "Core GUID or external import ID.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "client_location_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_equipment": {
+      "display_name": "List Equipment",
+      "description": "List equipment, including archived items. Supply a location, a change timestamp or both.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "location_id": {
+            "type": "string",
+            "description": "Client location GUID.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page number, starting at 1.",
+            "minimum": 1,
+            "default": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "location_id"
+            ]
+          },
+          {
+            "required": [
+              "modified_since"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Repeat with this page, or stop on null."
+          }
+        },
+        "required": [
+          "items",
+          "next_page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_equipment": {
+      "display_name": "Get Equipment",
+      "description": "Get an equipment item by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "equipment_id": {
+            "type": "string",
+            "description": "Core GUID or external import ID.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "equipment_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "find_equipment_by_barcode": {
+      "display_name": "Find Equipment By Barcode",
+      "description": "Find the first exact barcode match on this site.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string",
+            "description": "Full barcode.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "barcode"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "count_equipment_by_location": {
+      "display_name": "Count Equipment By Location",
+      "description": "Count active equipment at each client location.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_equipment_types": {
+      "display_name": "List Equipment Types",
+      "description": "Find equipment type IDs, optionally by last change.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_equipment_type": {
+      "display_name": "Get Equipment Type",
+      "description": "Get an equipment type and its attribute definitions.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "equipment_type_id": {
+            "type": "integer",
+            "description": "Numeric equipment type ID."
+          }
+        },
+        "required": [
+          "equipment_type_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_inspections": {
+      "display_name": "List Inspections",
+      "description": "List inspections modified since a UTC timestamp, including inactive records.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page number, starting at 1.",
+            "minimum": 1,
+            "default": 1
+          }
+        },
+        "required": [
+          "modified_since"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Repeat with this page, or stop on null."
+          }
+        },
+        "required": [
+          "items",
+          "next_page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_inspection": {
+      "display_name": "Get Inspection",
+      "description": "Get one inspection by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "inspection_id": {
+            "type": "string",
+            "description": "Inspection GUID.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "inspection_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_jobs": {
+      "display_name": "List Jobs",
+      "description": "List jobs for one status. Filter by technician, branch, modification, start, completion or approval date.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status_id": {
+            "type": "integer",
+            "description": "One status from list_job_statuses."
+          },
+          "substatus_id": {
+            "type": "integer",
+            "description": "Job sub-status ID."
+          },
+          "branch_id": {
+            "type": "string",
+            "description": "Branch GUID, import ID or number as text.",
+            "pattern": "\\S"
+          },
+          "start_from": {
+            "type": "string",
+            "description": "Earliest start inclusive. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "start_before": {
+            "type": "string",
+            "description": "Start before this time. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "completed_from": {
+            "type": "string",
+            "description": "Earliest completion inclusive. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "completed_before": {
+            "type": "string",
+            "description": "Completion before this time. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "technician_id": {
+            "type": "string",
+            "description": "Technician user GUID from list_users.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          },
+          "approved_from": {
+            "type": "string",
+            "description": "Earliest approval inclusive. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "approved_before": {
+            "type": "string",
+            "description": "Approval before this time. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page number, starting at 1.",
+            "minimum": 1,
+            "default": 1
+          }
+        },
+        "required": [
+          "status_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Repeat with this page, or stop on null."
+          }
+        },
+        "required": [
+          "items",
+          "next_page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_job": {
+      "display_name": "Get Job",
+      "description": "Get one job by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Core GUID or external import ID.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_job_inspections": {
+      "display_name": "List Job Inspections",
+      "description": "Retrieve all inspections including inactive ones for a job.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job GUID from list_jobs.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_job_parts": {
+      "display_name": "List Job Parts",
+      "description": "Retrieve parts on active service lines for a job.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job GUID from list_jobs.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_job_service_records": {
+      "display_name": "List Job Service Records",
+      "description": "Retrieve all service records including inactive ones for a job.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job GUID from list_jobs.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_branches": {
+      "display_name": "List Branches",
+      "description": "List branches including inactive ones, optionally by last change.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_branch": {
+      "display_name": "Get Branch",
+      "description": "Get one branch by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "description": "Core GUID or external import ID.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "branch_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_parts": {
+      "display_name": "List Parts",
+      "description": "List parts, optionally by last change.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_part": {
+      "display_name": "Get Part",
+      "description": "Get one part by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "part_id": {
+            "type": "string",
+            "description": "Core GUID or external import ID.",
+            "pattern": "^(?!\\.{1,2}$)(?!.*[/\\\\\\x00-\\x1f])(?=.*\\S).+$"
+          }
+        },
+        "required": [
+          "part_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_users": {
+      "display_name": "List Users",
+      "description": "List site users and technician IDs. Includes inactive users by default.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "active_only": {
+            "type": "boolean",
+            "description": "Return active users only."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_user": {
+      "display_name": "Get User",
+      "description": "Get one user by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "description": "User GUID.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_user_groups": {
+      "display_name": "List User Groups",
+      "description": "List permission groups for this site.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_service_records": {
+      "display_name": "List Service Records",
+      "description": "List service records modified since a UTC timestamp.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "modified_since": {
+            "type": "string",
+            "description": "Only changes at or after this UTC timestamp. Use ISO 8601, e.g. 2026-01-01T00:00:00.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d(?:T\\d\\d:\\d\\d(?::\\d\\d(?:\\.\\d+)?)?(?:Z|[+-]\\d\\d:[0-5]\\d)?)?$"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page number, starting at 1.",
+            "minimum": 1,
+            "default": 1
+          }
+        },
+        "required": [
+          "modified_since"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Repeat with this page, or stop on null."
+          }
+        },
+        "required": [
+          "items",
+          "next_page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "get_service_record": {
+      "display_name": "Get Service Record",
+      "description": "Get one service record by ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "service_record_id": {
+            "type": "string",
+            "description": "Service record GUID.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "service_record_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "Core record with original provider field names."
+          }
+        },
+        "required": [
+          "record"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_job_statuses": {
+      "display_name": "List Job Statuses",
+      "description": "Check the connection and look up job statuses.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list_inspection_intervals": {
+      "display_name": "List Inspection Intervals",
+      "description": "List inspection intervals including inactive ones.",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "run_report": {
+      "display_name": "Run Report",
+      "description": "Run an existing report by exact name, optionally for one branch or month.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "report_name": {
+            "type": "string",
+            "description": "Exact report name in this site.",
+            "pattern": "\\S"
+          },
+          "branch_id": {
+            "type": "integer",
+            "description": "Numeric branch ID or -1 for all."
+          },
+          "month": {
+            "type": "integer",
+            "description": "Month from 1 to 12.",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "year": {
+            "type": "integer",
+            "description": "Calendar year."
+          },
+          "page": {
+            "type": "integer",
+            "description": "Page number, starting at 1.",
+            "minimum": 1,
+            "default": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "description": "Rows per page.",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 100
+          }
+        },
+        "required": [
+          "report_name"
+        ],
+        "additionalProperties": false,
+        "dependencies": {
+          "month": [
+            "year"
+          ],
+          "year": [
+            "month"
+          ]
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Core record with original provider field names."
+            }
+          },
+          "next_page": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Repeat with this page, or stop on null."
+          }
+        },
+        "required": [
+          "items",
+          "next_page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "download_inspection_certificate": {
+      "display_name": "Download Inspection Certificate",
+      "description": "Download the PDF for one inspection.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "inspection_id": {
+            "type": "string",
+            "description": "Inspection GUID.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "inspection_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "contentType": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "contentType",
+                "content"
+              ],
+              "additionalProperties": false
+            },
+            "description": "One platform file with base64 content."
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "download_job_certificates": {
+      "display_name": "Download Job Certificates",
+      "description": "Download active inspection certificates for one job as a ZIP. Check _errors.txt for partial failures.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "Job GUID from list_jobs.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "maxLength": 36
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "contentType": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "contentType",
+                "content"
+              ],
+              "additionalProperties": false
+            },
+            "description": "One platform file with base64 content."
+          },
+          "warning": {
+            "type": "string",
+            "description": "Present when Core reports certificate generation failures in _errors.txt."
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "download_certificates": {
+      "display_name": "Download Certificates",
+      "description": "Download a ZIP of active inspection certificates within an inclusive date range. Check _errors.txt for partial failures.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "from_date": {
+            "type": "string",
+            "description": "Inclusive date in YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+          },
+          "to_date": {
+            "type": "string",
+            "description": "Inclusive date in YYYY-MM-DD.",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\d$"
+          }
+        },
+        "required": [
+          "from_date",
+          "to_date"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "contentType": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "contentType",
+                "content"
+              ],
+              "additionalProperties": false
+            },
+            "description": "One platform file with base64 content."
+          },
+          "warning": {
+            "type": "string",
+            "description": "Present when Core reports certificate generation failures in _errors.txt."
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
