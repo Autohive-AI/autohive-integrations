@@ -88,7 +88,21 @@ python -m pip install -r requirements-test.txt -r core-inspection/requirements.t
 python -m pytest core-inspection/tests/test_core_inspection_integration.py -m "integration and not destructive"
 ```
 
-The suite uses active jobs and the last 30 days of inspections, equipment changes and service records for detail lookups. Tests skip if a sample is unavailable. To exercise `run_report`, set `CORE_INSPECTION_TEST_REPORT` to a report that needs no extra filters. Certificate tests can trigger file generation in Core. Enable each only with a known small sample using `CORE_INSPECTION_TEST_INSPECTION_ID`, `CORE_INSPECTION_TEST_JOB_ID` or `CORE_INSPECTION_TEST_CERTIFICATE_DATE` (YYYY-MM-DD).
+The suite uses active jobs and the last 30 days of inspections, equipment changes and service records for detail lookups. Tests skip if a sample is unavailable. To exercise `run_report`, set `CORE_INSPECTION_TEST_REPORT` to a report that needs no extra filters.
+
+### Certificate tests (opt-in)
+
+**Core can generate certificates on demand during downloads.** The read-only command above excludes these tests even when sample values are set. Using `-m integration` alone includes them.
+
+To run certificate tests, use a dedicated test account and set only the variables for small, known samples in the untracked root `.env`. Each test skips when its variable is unset.
+
+- `CORE_INSPECTION_TEST_INSPECTION_ID` downloads one inspection PDF.
+- `CORE_INSPECTION_TEST_JOB_ID` downloads a ZIP for one job.
+- `CORE_INSPECTION_TEST_CERTIFICATE_DATE` downloads a ZIP for one day (`YYYY-MM-DD`).
+
+```sh
+python -m pytest core-inspection/tests/test_core_inspection_integration.py -m "integration and destructive"
+```
 
 ## Provider references
 

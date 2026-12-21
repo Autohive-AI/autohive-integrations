@@ -1,4 +1,4 @@
-"""Read-only tests against a configured Core site. Certificate generation is opt-in."""
+"""Live tests against a configured Core site. Certificate generation is opt-in."""
 
 import base64
 from datetime import UTC, datetime, timedelta
@@ -124,6 +124,7 @@ async def test_report(live_context, env_credentials):
     assert data["next_page"] in (None, 2)
 
 
+@pytest.mark.destructive
 @pytest.mark.parametrize(
     "action,variable,argument",
     [
