@@ -10,6 +10,7 @@ from autohive_integrations_sdk import ResultType
 
 from db_engines import ConnectionConfigError
 from sql_database import sql_database
+from sql_guard import SqlRejectedError
 
 pytestmark = pytest.mark.unit
 
@@ -297,3 +298,10 @@ async def test_execute_reports_database_errors(mock_context):
         )
     assert result.type == ResultType.ACTION_ERROR
     assert result.result.message == "Database error: duplicate key"
+
+
+async def test_query_rejections_redact_credentials(mock_context):
+    with patch("sql_database.check_read_only_query", side_effect=SqlRejectedError("test-only")):
+        result = await sql_database.execute_action("query", {"sql": "SELECT 1"}, mock_context)
+    assert result.type == ResultType.ACTION_ERROR
+    assert result.result.message == "Query rejected: [redacted]"

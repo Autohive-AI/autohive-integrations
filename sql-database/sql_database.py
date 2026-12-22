@@ -67,7 +67,7 @@ async def _run(context: ExecutionContext, rejection: str, work: Callable[[Connec
     try:
         data = await work(_connection(credentials))
     except SqlRejectedError as e:
-        return ActionError(message=f"{rejection}: {e}")
+        return ActionError(message=redact_secrets(f"{rejection}: {e}", credentials))
     except ConnectionConfigError as e:
         return ActionError(message=redact_secrets(str(e), credentials))
     except DATABASE_ERRORS as e:

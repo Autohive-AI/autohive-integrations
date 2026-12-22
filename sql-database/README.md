@@ -60,7 +60,7 @@ postgresql://autohive_reader:password@db.example.com:5432/mydb
 host=db.example.com dbname=mydb user=autohive_reader password=... sslmode=verify-full
 ```
 
-Connections are encrypted by default (`sslmode=require`), which protects the traffic but does not verify the server's identity. With `ca_certificate` set, the default becomes `verify-full`, and `require`, `prefer` and `allow` become `verify-ca` (which is also what libpq does for `require` when a root certificate is present); `disable` is rejected. `sslmode=verify-ca` and `verify-full` check the certificate against `ca_certificate` or, without it, public certificate authorities. Set `sslmode=disable` or `prefer` only for servers on a private network that do not support TLS. Options that read or write local files (`sslkey`, `sslcert`, `sslrootcert`, `passfile`, `service` and similar) are rejected, and `connect_timeout` is capped at 15 seconds (`0`, which means no limit, also becomes 15). Queries use unnamed extended-protocol execution and transaction-scoped settings, which avoid session state dependencies with transaction-mode poolers. PgBouncer, Supavisor and hosted database services have not been tested directly.
+Connections verify the certificate and host name by default (`sslmode=verify-full`), using public CAs or the supplied `ca_certificate`. With `ca_certificate` set, explicit `require`, `prefer` and `allow` modes become `verify-ca` (which is also what libpq does for `require` when a root certificate is present); `disable` is rejected. `sslmode=verify-ca` and `verify-full` check the certificate against `ca_certificate` or, without it, public certificate authorities. Set `sslmode=disable` or `prefer` only for servers on a private network that do not support TLS. Options that read or write local files (`sslkey`, `sslcert`, `sslrootcert`, `passfile`, `service` and similar) are rejected, and `connect_timeout` is capped at 15 seconds (`0`, which means no limit, also becomes 15). Queries use unnamed extended-protocol execution and transaction-scoped settings, which avoid session state dependencies with transaction-mode poolers. PgBouncer, Supavisor and hosted database services have not been tested directly.
 
 ### MySQL and MariaDB
 
@@ -70,7 +70,7 @@ A URL. Percent-encode special characters in the user name or password (`@` is `%
 mysql://autohive_reader:password@db.example.com:3306/mydb
 ```
 
-Connections are encrypted by default (`ssl-mode=REQUIRED`), without verifying the server's identity. With `ca_certificate` set, the default becomes `VERIFY_IDENTITY`, `REQUIRED` and `PREFERRED` become `VERIFY_CA`, and `DISABLED` is rejected. `VERIFY_CA` checks the certificate chain and `VERIFY_IDENTITY` also checks the host name, against `ca_certificate` or, without it, public certificate authorities. `PREFERRED` (TLS only when the server offers it) and `DISABLED` are explicit opt-outs for servers that do not support TLS. `mariadb://` also works.
+Connections verify the certificate and host name by default (`ssl-mode=VERIFY_IDENTITY`), using public CAs or the supplied `ca_certificate`. With `ca_certificate` set, explicit `REQUIRED` and `PREFERRED` modes become `VERIFY_CA`, and `DISABLED` is rejected. `VERIFY_CA` checks the certificate chain and `VERIFY_IDENTITY` also checks the host name, against `ca_certificate` or, without it, public certificate authorities. `PREFERRED` (TLS only when the server offers it) and `DISABLED` are explicit opt-outs for servers that do not support TLS. `mariadb://` also works.
 
 ### Network access
 
@@ -249,7 +249,7 @@ Each of these works against a real server when only one layer is in place. Every
 ## Requirements
 
 - `autohive-integrations-sdk~=2.1.0`
-- `sqlglot`: SQL tokenizer and parser used by the static checks. Pinned to an exact version because the checks depend on its parsing; run the bypass tests before upgrading it. The package also contains sqlglot's optional SQL executor, which runs generated code with `eval()` (`dependencies/sqlglot/executor/context.py`). Code scanners flag that line. The integration never imports `sqlglot.executor`, and a unit test fails if anything starts loading it.
+- `sqlglot`: SQL tokenizer and parser used by the static checks. Pinned to an exact version because the checks depend on its parsing; run the bypass tests before upgrading it. The upstream package also contains an optional Python SQL executor with `eval()`. `.hiveup-package.json` excludes `sqlglot/executor` from the deployment ZIP; the parser and package metadata remain intact. The integration never imports that executor, and a unit test fails if anything starts loading it. Build with the companion HiveUp v2 exclusion support; older builders must not be used for this release.
 - `psycopg[binary]`: PostgreSQL driver (bundles libpq)
 - `PyMySQL[rsa]`: MySQL and MariaDB driver, including RSA authentication for servers without TLS
 - `pymssql`: SQL Server driver (bundles FreeTDS and OpenSSL, so no system ODBC driver is needed). Its Linux wheel bundles Red Hat's patched OpenSSL 1.1.1k build, which only changes when pymssql publishes new wheels, so keep the pin current.
@@ -274,7 +274,15 @@ The integration tests create, change and drop a table called `autohive_sqldb_tes
 ```bash
 docker compose -f sql-database/tests/docker-compose.yml up -d
 # set the SQL_DATABASE_TEST_* variables from .env.example in .env
-pytest sql-database/tests/test_sql_database_integration.py -m integration
+pytest sql-database/tests/test_sql_database_integration.py -m "integration and not destructive"
+```
+
+All current live tests are marked destructive because their fixtures create,
+change and drop test data, so the safe command above currently selects no tests.
+Only against the disposable databases above, deliberately run the write tests:
+
+```bash
+pytest sql-database/tests/test_sql_database_integration.py -m "integration and destructive"
 ```
 
 Each engine is skipped unless its variable is set. The PostgreSQL container has no TLS, so its connection string needs `sslmode=disable`. The custom-CA test also needs `SQL_DATABASE_TEST_MYSQL_CA`, the path of the MySQL container's own CA (see `.env.example`). Besides normal action behaviour, the tests call the database layer directly to verify read-only transaction restrictions and rollback behaviour. A separate SQL Server test demonstrates that repeated `COMMIT` can defeat rollback alone, while the static guard rejects that SQL. Another verifies that a database user granted only `SELECT` still cannot delete with the static guard bypassed; that test creates and drops `autohive_sqldb_test_reader`. The suite also checks certificate rejection and custom-CA verification, required TLS, value formats, size limits, matched-row counts, MySQL lock-wait and runaway-write cancellation, read-only connections, MySQL/MariaDB string-mode normalization and truncation without draining extra rows.
@@ -314,6 +322,31 @@ The parser discrepancies above were checked against the local engines and are re
 | `Unsupported PostgreSQL connection parameter(s)`, `...has a keyword that is not supported` (SQL Server) or `...support only the ssl-mode parameter` (MySQL) | Remove the option from the connection string. For SQL Server, wrap a password that contains `;` in braces; for MySQL, percent-encode special characters in the password. |
 | `A CA certificate is set, but the connection string turns encryption off...` | Remove `sslmode=disable`, `ssl-mode=DISABLED` or `Encrypt=False`, or clear `ca_certificate`. |
 
+## Security upgrade from 1.0.0
+
+Version 2.0.0 verifies PostgreSQL and MySQL/MariaDB server certificates and host
+names by default. Existing connections without explicit TLS modes may now fail
+if their certificate is self-signed, signed by a private CA, or issued for a
+different host. Configure the correct host and paste the provider's CA bundle
+into `ca_certificate`; this is the recommended migration. There is no automatic
+fallback to an unverified connection.
+
+Existing explicit modes remain supported. `sslmode=require` (PostgreSQL) and
+`ssl-mode=REQUIRED` (MySQL/MariaDB) retain encryption without hostname verification;
+without a custom CA they do not verify the certificate either. Use these modes
+only as a deliberate compatibility exception, not as the recommended setup.
+The disposable Docker examples use explicit modes because their generated test
+certificates are not public certificates for localhost. PostgreSQL's test
+container has no TLS and uses `sslmode=disable`.
+
+Build and deploy with the matching HiveUp packaging change before releasing this
+version. The release workflow refuses older HiveUp v2 builders when a packaging
+policy is present. Confirm the ZIP has no `dependencies/sqlglot/executor/` files,
+then verify AWS Inspector rescans the deployed ZIP. Local testing cannot close
+an AWS finding on an existing deployment.
+
 ## Version History
+
+- **2.0.0**: Verify PostgreSQL/MySQL server identity by default; redact short passwords in errors; exclude the unused SQLGlot executor from deployment packages. Existing connections may need the CA/host configuration described above.
 
 - **1.0.0**: Initial release with `query` and `execute` for SQL Server, PostgreSQL and MySQL/MariaDB.

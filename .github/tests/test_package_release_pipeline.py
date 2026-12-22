@@ -4,10 +4,44 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+
+
+class PackagingPolicyGuardTests(unittest.TestCase):
+    def test_packager_must_support_declared_dependency_exclusions(self):
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "package-and-release.yml"
+        source = workflow.read_text(encoding="utf-8")
+        script = source.split("          python - \"$RUNNER_TEMP/package-v2.txt\" <<'PY'\n", 1)[1]
+        script = textwrap.dedent(script.split("\n          PY", 1)[0])
+        for policy, supported, expected in ((True, False, 1), (True, True, 0), (False, False, 0)):
+            with self.subTest(policy=policy, supported=supported), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "demo").mkdir()
+                if policy:
+                    (root / "demo" / ".hiveup-package.json").write_text(
+                        '{"exclude_dependencies": ["sqlglot/executor"]}', encoding="utf-8"
+                    )
+                (root / "selected.txt").write_text("demo\n", encoding="utf-8")
+                (root / "hiveup").mkdir()
+                (root / "hiveup" / "__init__.py").touch()
+                (root / "hiveup" / "packaging.py").write_text(
+                    'PACKAGE_OPTIONS_FILE = ".hiveup-package.json"\n' if supported else "", encoding="utf-8"
+                )
+                result = subprocess.run(
+                    [sys.executable, "-", "selected.txt"],
+                    input=script,
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected:
+                    self.assertIn("requires dependency exclusion support", result.stderr)
 
 
 class PackageReleasePipelineTests(unittest.TestCase):
